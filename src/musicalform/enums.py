@@ -91,15 +91,23 @@ class SpecificFunctionName(FancyStrEnum):
     after_the_end = auto()
     ate = after_the_end
     basic_idea = auto()
+    beginning = auto()
+    beg = beginning
     bi = basic_idea
-    cadential_subphrase = auto()
-    cad = cadential_subphrase
+    cadential_idea = auto()
+    cadi = cadential_idea
+    cadential_phrase = auto()
+    cad = cadential_phrase
     compound_basic_idea = auto()
     cbi = compound_basic_idea
     codetta = auto()
     cdta = codetta
     contrasting_idea = auto()
     ci = contrasting_idea
+    contrasting_middle = auto()
+    cm = contrasting_middle
+    closing_passage = auto()
+    clp = closing_passage
     closing_theme = auto()
     cls = closing_theme
     coda = auto()
@@ -109,8 +117,11 @@ class SpecificFunctionName(FancyStrEnum):
     conti = continuation_idea
     continuation = continuation_idea
     cont = continuation
+    continuation_passage = auto()
+    cop = continuation_passage
     development_section = auto()
     dev = development_section
+    end = auto()
     essential_expositional_closure = auto()
     eec = essential_expositional_closure
     essential_sonata_closure = auto()
@@ -123,10 +134,10 @@ class SpecificFunctionName(FancyStrEnum):
     intro = introduction
     lead_in = auto()
     lin = lead_in
+    middle = auto()
+    mid = middle
     model = auto()
     mod = model
-    movement = auto()
-    mvt = movement
     postcadential = auto()
     pcad = postcadential
     presentation = auto()
@@ -147,6 +158,8 @@ class SpecificFunctionName(FancyStrEnum):
     st = secondary_theme
     sequence = auto()
     seq = sequence
+    standing_on_the_dominant = auto()
+    sod = standing_on_the_dominant
     transition = auto()
     tr = transition
 
@@ -156,11 +169,14 @@ class UnitName(FancyStrEnum):
     x = unit
     part = auto()
     section = auto()
+    sec = section
     phrase = auto()
     sub_phrase = auto()
     idea = auto()
     work = auto()
     movement = auto()
+    mvt = movement
+    piece = auto()
     zone = auto()
     theme = auto()
     album = auto()
@@ -183,6 +199,8 @@ class MainType(FancyStrEnum):
     hyb3 = hybrid3
     hybrid4 = auto()
     hyb4 = hybrid4
+    model_sequence = auto()
+    modseq = model_sequence
     period = auto()
     pd = period
     # repeated_movement
@@ -302,6 +320,27 @@ class MaterialOperator(FancyStrEnum):
             cls.variation: "$var",
         }
         return symbol_map.get(self, self.name)
+
+
+# Canonical order in which operators are rendered: first the relation of the whole (repetition, transposition),
+# then which part is taken (partial), then additions (interpolation, extension), then surface changes, with the
+# unspecified catch-all (adaptation) last. Operators without a symbol follow alphabetically.
+MATERIAL_OPERATOR_ORDER: tuple[MaterialOperator, ...] = (
+    MaterialOperator.repetition,
+    MaterialOperator.transposition,
+    MaterialOperator.partial,
+    MaterialOperator.interpolation,
+    MaterialOperator.extension,
+    MaterialOperator.ornamentation,
+    MaterialOperator.combination,
+    MaterialOperator.concatenation,
+    MaterialOperator.adaptation,
+    MaterialOperator.augmentation,
+    MaterialOperator.diminution,
+    MaterialOperator.inversion,
+    MaterialOperator.retrograde,
+    MaterialOperator.variation,
+)
 
 
 class PlaceholderName(FancyStrEnum):

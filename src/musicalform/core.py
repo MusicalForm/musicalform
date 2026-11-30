@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import List, Optional, Self, Set, Tuple
+from typing import List, Optional, Self, Tuple
 from warnings import warn
 
 from musicalform.enums import (
     MAIN_TO_SUBTYPES,
+    MATERIAL_OPERATOR_ORDER,
     CertaintyName,
     FunctionSpecificity,
     MainType,
@@ -94,14 +95,12 @@ class ReferencingLabel(ABC):  # noqa: B024
 class SingleFunction(FormalFunction):
     name: SpecificFunctionName | UnitName
     notional: bool = False  # "function"
-    crossing_rightward: bool = False  # function /
 
     @classmethod
     def from_name(
         cls,
         name: SpecificFunctionName | UnitName,
         notional=False,
-        crossing_rightward=False,
         cardinality=None,
     ) -> SpecificFunction | GenericFunction:
         """Dispatch to the appropriate subclass based on the type of the name.
@@ -110,14 +109,9 @@ class SingleFunction(FormalFunction):
         if isinstance(name, SpecificFunctionName):
             if cardinality is not None:
                 raise ValueError(f"Cardinality is not applicable to specific functions. Got {cardinality=}")
-            return SpecificFunction(name=name, notional=notional, crossing_rightward=crossing_rightward)
+            return SpecificFunction(name=name, notional=notional)
         elif isinstance(name, UnitName):
-            return GenericFunction(
-                name=name,
-                notional=notional,
-                crossing_rightward=crossing_rightward,
-                cardinality=cardinality,
-            )
+            return GenericFunction(name=name, notional=notional, cardinality=cardinality)
         else:
             raise ValueError(f"Name must be either SpecificFunctionName or UnitName. Got {name!r} of type {type(name)}")
 
@@ -125,8 +119,6 @@ class SingleFunction(FormalFunction):
         label = self.name.alias if abbreviate else self.name.name
         if self.notional:
             label = f'"{label}"'
-        if self.crossing_rightward:
-            label = label + " /"
         return label
 
 
@@ -156,7 +148,10 @@ class GenericFunction(SingleFunction):
         label = super().to_label(abbreviate=abbreviate)
         if self.cardinality is None:
             return label
-        card = {1: "st", 2: "nd", 3: "rd"}.get(self.cardinality, "th")
+        if 10 <= self.cardinality % 100 <= 19:
+            card = "th"
+        else:
+            card = {1: "st", 2: "nd", 3: "rd"}.get(self.cardinality % 10, "th")
         return f"{self.cardinality}{card} {label}"
 
 
@@ -171,6 +166,19 @@ class FunctionalTransformation(FormalFunction):
 
     def to_label(self, abbreviate: bool = True) -> str:
         return f"{self.source.to_label(abbreviate=abbreviate)} > " f"{self.target.to_label(abbreviate=abbreviate)}"
+
+
+@dataclass
+class FunctionalFusion(FormalFunction):
+    first: SpecificFunction | GenericFunction
+    second: SpecificFunction | GenericFunction
+
+    @property
+    def specificity(self) -> Tuple[FunctionSpecificity, FunctionSpecificity]:
+        return self.first.specificity, self.second.specificity
+
+    def to_label(self, abbreviate: bool = True) -> str:
+        return f"{self.first.to_label(abbreviate=abbreviate)} / " f"{self.second.to_label(abbreviate=abbreviate)}"
 
 
 # ---------------------------------------------------------------------------
@@ -230,15 +238,22 @@ class FormalType:
 @dataclass
 class SingleReference(References):
     reference: str | ReferenceSentinel
-    operators: Set[MaterialOperator] = field(default_factory=set)
+    operators: Tuple[MaterialOperator, ...] = ()
+
+    def __post_init__(self):
+        self.operators = _sort_material_operators(self.operators)
 
     @classmethod
     def from_parse(cls, parse: dict):
         if parse is None:
             return None
-        name = parse.pop("Name", ReferenceSentinel.previous)
-        operator_chars = parse.pop("MaterialOperators", [])
-        operators = _parse_material_operator_chars(operator_chars)
+        if isinstance(parse, list):
+            # quoted name, e.g.: [[':Text', '"'], ['Name', 'a'], [':Text', '"'], ['MaterialRelations', {...}]]
+            parse = {key: value for key, value in parse if key not in (":Text", ":Whitespace")}
+        name = parse.pop("Name", None)
+        name = ReferenceSentinel.previous if name is None else _parse_name(name)
+        operators = _parse_material_relations(parse.pop("MaterialRelations", None))
+        check_for_unhandled_keys(parse)
         return cls(reference=name, operators=operators)
 
     def to_label(self, abbreviate: bool = True) -> str:
@@ -255,6 +270,7 @@ class MaterialReferences(References):
 
     references: Tuple[SingleReference, ...]
     unordered: bool = False  # if True, this is considered a non-repeating set
+    combined: bool = False  # if True, the references are combined, e.g. [B&A']
 
     @classmethod
     def from_parse(cls, parse: Optional[list], shorthand: Optional[SingleReference]) -> Optional[MaterialReferences]:
@@ -278,10 +294,15 @@ class MaterialReferences(References):
         return None
 
     def to_label(self, abbreviate: bool = True) -> str:
-        refs = "".join(ref.to_label(abbreviate=abbreviate) for ref in self.references)
+        refs = [ref.to_label(abbreviate=abbreviate) for ref in self.references]
+        if self.combined:
+            return "&".join(refs)
+        if len(refs) == 1:
+            return refs[0]
+        # a concatenation always needs to be wrapped to be distinguishable from two positions
         if self.unordered:
-            return f"({refs})"
-        return refs
+            return f"({','.join(refs)})"
+        return f"[{','.join(refs)}]"
 
 
 @dataclass
@@ -297,6 +318,8 @@ class TransformationalReferences(References):
             return None
         if parse is None and shorthand is not None:
             source_short, target_short = shorthand
+            if not (source_short or target_short):
+                return None
             return cls(
                 source_references=(MaterialReferences(references=(source_short,)) if source_short else None),
                 target_references=(MaterialReferences(references=(target_short,)) if target_short else None),
@@ -368,6 +391,8 @@ class FormLabel(ReferencingLabel):
     type: Optional[FormalType] = None
     material: Optional[MaterialReferences] = None
     certainty: CertaintyName = CertaintyName.default
+    crossing_rightward: bool = False  # label /  (fusion with the subsequent label)
+    transforming_rightward: bool = False  # label >  (transformation into the subsequent label)
 
     @classmethod
     def from_parse(cls, parse: dict):
@@ -377,14 +402,20 @@ class FormLabel(ReferencingLabel):
         formal_type = FormalType.from_parse(form_dict.pop("TypeExp", None))
         check_for_unhandled_keys(form_dict)
         material_references = parse.pop("MaterialBrackets", None)
+        combinator = parse.pop("Combinator", None)
+        if combinator not in (None, "/", ">"):
+            raise ValueError(f"Expected combinator '/' or '>' at the end of the form label, got {combinator!r}")
         check_for_unhandled_keys(parse)
         return super().from_parse(
             material_references=material_references,
             shorthand=shorthand,
-            transformational=isinstance(function, FunctionalTransformation),
+            # both binary functions attribute material references to their two functions via ","
+            transformational=isinstance(function, (FunctionalTransformation, FunctionalFusion)),
             function=function,
             type=formal_type,
             certainty=certainty,
+            crossing_rightward=combinator == "/",
+            transforming_rightward=combinator == ">",
         )
 
     def to_label(self, abbreviate: bool = True, omit_references: bool = False) -> str:
@@ -393,6 +424,10 @@ class FormLabel(ReferencingLabel):
             label += f"|{self.type.to_label(abbreviate=abbreviate)}"
         if not omit_references and self.material is not None:
             label += f" [{self.material.to_label(abbreviate=abbreviate)}]"
+        if self.crossing_rightward:
+            label += " /"
+        if self.transforming_rightward:
+            label += " >"
         return label
 
     def __str__(self):
@@ -476,8 +511,8 @@ def _parse_function_name(
         name = UnitName(generic_function.pop("Unit"))
         cardinality = generic_function.pop("Cardinality", None)
         if cardinality is not None:
-            # has the shape "1st", or "2nd", ... "9th"
-            cardinality = int(cardinality[0])
+            # has the shape "0th", "1st", "2nd", ... "99th"
+            cardinality = int(cardinality[:-2])
         check_for_unhandled_keys(generic_function)
         return name, cardinality
     else:
@@ -523,11 +558,13 @@ TransformationalShorthand = Tuple[SingleReference, SingleReference]
 
 def _parse_function_label(
     parse: dict | list,
-) -> Tuple[FormalFunction, Optional[SingleReference]] | Tuple[FunctionalTransformation, TransformationalShorthand]:
+) -> (
+    Tuple[FormalFunction, Optional[SingleReference]]
+    | Tuple[FunctionalTransformation | FunctionalFusion, TransformationalShorthand]
+):
     if isinstance(parse, dict):
-        function_expr = parse.pop("FunctionExpr")
-        check_for_unhandled_keys(parse)
-        return _parse_function_expr(function_expr)
+        # a single function, e.g. {'FunctionExpr': ...}; a trailing combinator belongs to the FormLabel
+        parse = list(parse.items())
     functions, shorthands = [], []
     operator = None
     for thing in parse:
@@ -545,14 +582,16 @@ def _parse_function_label(
                     f"Encountered unknown thing in function label: {thing!r}",
                     UserWarning,
                 )
-    if len(functions) == 1:
-        function = functions[0]
-        assert operator == "/"
-        function.crossing_rightward = True
-        return function, shorthands[0]
+    if len(functions) == 1 and operator is None:
+        return functions[0], shorthands[0]
+    if operator not in ("/", ">"):
+        raise ValueError(f"Expected combinator '/' or '>' in function label, got {operator!r}")
+    if len(functions) != 2:
+        raise ValueError(f"Expected one or two functions in function label, got {len(functions)}")
+    if operator == "/":
+        fusion = FunctionalFusion(first=functions[0], second=functions[1])
+        return fusion, tuple(shorthands)
     # interpret as transformation from first to second function
-    assert len(functions) == 2
-    assert operator == ">"
     transformation = FunctionalTransformation(source=functions[0], target=functions[1])
     return transformation, tuple(shorthands)
 
@@ -564,11 +603,10 @@ def _parse_name(name_list: str | list) -> str:
 
 
 def _parse_type_name(type_name: str) -> Tuple[MainType, Optional[SubType]]:
-    from musicalform.utils import concatenate_regex_results as _crr
 
     if isinstance(type_name, list):
         # e.g.: [[':Text', 'repeated'], [':Text', '_'], ['Unit', 'section']]
-        type_name = _crr(type_name)
+        type_name = concatenate_regex_results(type_name)
     elif isinstance(type_name, dict):
         type_name = "repeated_" + type_name["Unit"]
     elif "." in type_name:
@@ -585,19 +623,24 @@ def _parse_type_name(type_name: str) -> Tuple[MainType, Optional[SubType]]:
     return MainType(type_name), None
 
 
-def _parse_material_operator_chars(operator_chars: list | str) -> Set[MaterialOperator]:
+def _sort_material_operators(operators) -> Tuple[MaterialOperator, ...]:
+    """Deduplicates operators and puts them in the canonical MATERIAL_OPERATOR_ORDER."""
+    return tuple(sorted(set(operators), key=MATERIAL_OPERATOR_ORDER.index))
+
+
+def _parse_material_operator_chars(operator_chars: list | str) -> Tuple[MaterialOperator, ...]:
     """For simplicity, the standard allows for any combination of the operators [°, &, +, ~, *, !, ^].
     However, each operator is taken into account only once and ** needs to be extracted before * (although both
-    should not appear at the same time in the first place).
+    should not appear at the same time in the first place). The result is in canonical order
+    (see MATERIAL_OPERATOR_ORDER).
     """
     import re
 
     if not operator_chars:
-        return set()
+        return ()
     if isinstance(operator_chars, str):
         operators_string = operator_chars
     else:
-        from musicalform.utils import concatenate_regex_results
 
         operators_string = concatenate_regex_results(operator_chars)
 
@@ -618,7 +661,39 @@ def _parse_material_operator_chars(operator_chars: list | str) -> Set[MaterialOp
     sorted_symbols = sorted(symbol_map.keys(), key=len, reverse=True)
     pattern = "|".join(re.escape(symbol) for symbol in sorted_symbols)
     matches = re.findall(pattern, operators_string)
-    return set(symbol_map[match] for match in matches)
+    return _sort_material_operators(symbol_map[match] for match in matches)
+
+
+def _parse_material_relations(relations: Optional[dict | list]) -> Tuple[MaterialOperator, ...]:
+    """Parses a MaterialRelations node, i.e. any sequence of MaterialOperator symbols and MaterialKeywords.
+
+    Example inputs:
+        {'MaterialOperator': '*'}
+        {'MaterialKeyword': [[':Text', '$'], [':Text', 'var']]}
+        [['MaterialOperator', '*'], ['MaterialKeyword', [[':Text', '$'], [':Text', 'rep']]]]
+    """
+
+    if not relations:
+        return ()
+    if isinstance(relations, dict):
+        relations = list(relations.items())
+    operator_chars = ""
+    keyword_operators = []
+    for thing in relations:
+        match thing:
+            case ["MaterialOperator", str(char)]:
+                operator_chars += char
+            case ["MaterialKeyword", keyword]:
+                if isinstance(keyword, list):
+                    keyword = concatenate_regex_results(keyword)
+                keyword_operators.append(MaterialOperator(keyword.lstrip("$")))
+            case [":Text", _] | [":Whitespace", _]:
+                pass
+            case _:
+                warn(f"Encountered unknown thing in material relations: {thing!r}", UserWarning)
+    # symbols are concatenated first so that '**' is recognized as interpolation
+    operators = _parse_material_operator_chars(operator_chars) + tuple(keyword_operators)
+    return _sort_material_operators(operators)
 
 
 def _parse_material_concatenation(concat_list: list) -> Tuple[SingleReference, ...]:
@@ -644,10 +719,11 @@ def _parse_material_ref(material_ref: dict | list) -> MaterialReferences:
             ref = SingleReference.from_parse(entry)
             check_for_unhandled_keys(material_ref)
             return MaterialReferences(references=(ref,))
-        elif "Concatenation" in material_ref:
-            refs = _parse_material_concatenation(material_ref.pop("Concatenation"))
+        elif "Combination" in material_ref:
+            # same shape as a concatenation, only with '&' instead of ','
+            refs = _parse_material_concatenation(material_ref.pop("Combination"))
             check_for_unhandled_keys(material_ref)
-            return MaterialReferences(references=refs)
+            return MaterialReferences(references=refs, combined=True)
     # list: bracket-wrapped or paren-wrapped
     unordered = False
     refs = ()
@@ -711,22 +787,8 @@ def _parse_transformational_positions(
         )
     if "MaterialRef" not in positions:
         return None
-    material_ref = positions["MaterialRef"]
-    # bare concatenation: reinterpret based on entry count
-    if isinstance(material_ref, dict) and "Concatenation" in material_ref:
-        entries = [thing for thing in material_ref["Concatenation"] if thing[0] == "Entry"]
-        if len(entries) == 2:
-            source_single = SingleReference.from_parse(entries[0][1])
-            target_single = SingleReference.from_parse(entries[1][1])
-            return TransformationalReferences(
-                source_references=MaterialReferences(references=(source_single,)),
-                target_references=MaterialReferences(references=(target_single,)),
-            )
-        raise ValueError(
-            f"Bare concatenation with {len(entries)} entries is not allowed " f"for a functional transformation."
-        )
-    # bracket/paren-wrapped or single entry: override to MaterialReferences
-    return _parse_material_ref(material_ref)
+    # single MaterialRef without positional comma: describes the entire segment
+    return _parse_material_ref(positions["MaterialRef"])
 
 
 MaterialPosition = Optional[SingleReference]

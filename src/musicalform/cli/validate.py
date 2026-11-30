@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from pprint import pprint
 from typing import Optional, Tuple
@@ -18,6 +19,7 @@ from DHParser import RootNode
 
 # NOTE: lcma_standardParser.py lives alongside this file in the cli/ package.
 from musicalform.cli.lcma_standardParser import compile_src
+from musicalform.cli.main import expand_path
 
 # All domain objects come from the musicalform library.
 from musicalform.core import AnnotationLabel
@@ -260,7 +262,8 @@ def process_json_directory(
                 if verbose:
                     print(f"Skipping {json_file}: not a valid format or no HIERARCHY_TIMELINEs found.")
                 continue
-            df.insert(0, "source_file", str(json_file))
+            df.insert(0, "filename", json_file.name)
+            df["source_file"] = str(json_file)
             all_frames.append(df)
 
         if not all_frames:
@@ -268,6 +271,8 @@ def process_json_directory(
             return []
 
         combined_df = pd.concat(all_frames, ignore_index=True)
+        # frames may differ in columns, so move source_file back to the end after concatenating
+        combined_df = combined_df[[c for c in combined_df.columns if c != "source_file"] + ["source_file"]]
         output_path = Path(output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         combined_df.to_csv(output_path, index=False)
@@ -372,28 +377,32 @@ def main(
 def parse_args():
     parser = argparse.ArgumentParser(description="Test an expression against the current grammar.")
     parser.add_argument("-e", "--expression", help="A string expressing a form label.")
-    parser.add_argument("-f", "--file", help="A text file containing a form label.")
+    parser.add_argument("-f", "--file", type=expand_path, help="A text file containing a form label.")
     parser.add_argument(
         "-c",
         "--csv",
+        type=expand_path,
         help="A CSV file containing at least the column 'expression'. The script will iterate over the expressions "
         "and (add and) update the columns 'passing' and 'output'. The CSV file will be modified and overwritten!",
     )
     parser.add_argument(
         "-j",
         "--json",
+        type=expand_path,
         help="A JSON file with 'timelines' as its first top-level key. Components from HIERARCHY_TIMELINEs "
         "are extracted, validated, and saved as a report CSV.",
     )
     parser.add_argument(
         "-d",
         "--directory",
+        type=expand_path,
         help="A directory to recursively scan for JSON files with HIERARCHY_TIMELINEs. "
         "Each valid file is processed like -j.",
     )
     parser.add_argument(
         "-o",
         "--output",
+        type=expand_path,
         help="Output path for report files. If a .csv/.tsv filepath, used as the output file. "
         "If a directory, reports are placed there with automatic names. "
         "Default for -j/-d: report CSV next to each JSON file. "
@@ -407,6 +416,9 @@ def parse_args():
         "about skipped files when using -d.",
     )
     args = parser.parse_args()
+    if all(arg is None for arg in (args.expression, args.file, args.csv, args.json, args.directory)):
+        parser.print_help()
+        sys.exit(0)
     return args
 
 

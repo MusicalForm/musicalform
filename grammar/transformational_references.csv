@@ -1,0 +1,28 @@
+passing,expression,output,description
+False,"pres [A,B+]",Two material positions are not allowed for a single function.,"should fail, a concatenation needs to be wrapped: [[A,B+]] or [(A,B+)]"
+False,"pres* [A,B+]",Shorthand and material brackets cannot be combined.,"should fail, shorthand not allowed"
+True,"pres [[A,B+]]","pres [[A,B+]]",single concatenation
+False,"pres* [[A,B+]]",Shorthand and material brackets cannot be combined.,"should fail, shorthand not allowed"
+True,"pres [(A,B+)]","pres [(A,B+)]",set
+False,"pres [[A,B+],]",Positional material references are not allowed for a single function.,"should fail (single function, one position)"
+False,"pres [(A,B+),]",Positional material references are not allowed for a single function.,"should fail (single function, one position)"
+False,"pres [[A,B+],[B**,C**]]",Two material positions are not allowed for a single function.,"should fail (single function, one position)"
+True,"pres>cont [A,B+]","pres > cont [A,B+]","two single entries (source, target)"
+True,"pres>cont [[A,B+]]","pres > cont [[A,B+]]",single concatenation
+True,"pres>cont [[A,B+,C*]]","pres > cont [[A,B+,C*]]",single concatenation
+False,"pres>cont [A,B+,C*]","{'ZOMBIE__': {'Label': {'FormLabel': {'Form': {'FunctionLabel': [['FunctionExpr', {'Function': {'FunctionName': {'SpecificFunction': 'pres'}}}], ['Combinator', '>'], ['FunctionExpr', {'Function': {'FunctionName': {'SpecificFunction': 'cont'}}}]]}}}, 'ZOMBIE__': '[A,B+,C*]'}}","should fail, three entries forbidden"
+True,"pres>cont [A,]","pres > cont [A,]",source=single; target=None
+True,"pres>cont [,A]","pres > cont [,A]","source=None, target=single"
+True,"pres>cont [[A,B+],]","pres > cont [[A,B+],]","source=concatenation, target=None"
+True,"pres>cont [,[A,B+]]","pres > cont [,[A,B+]]","source=None, target=concatenation"
+True,"pres>cont [(A,B+),]","pres > cont [(A,B+),]","source=set, target=None"
+True,"pres>cont [,(A,B+)]","pres > cont [,(A,B+)]","source=None, target=set"
+True,"pres>cont [(A,B+),C*]","pres > cont [(A,B+),C*]","source=set, target=single"
+True,"pres>cont [A,(B**,C**)]","pres > cont [A,(B**,C**)]","source=single, target=set"
+True,"pres>cont [[A,B+],C*]","pres > cont [[A,B+],C*]","source=concatenation, target=single"
+True,"pres>cont [A,[B**,C**]]","pres > cont [A,[B**,C**]]","source=single, target=concatenation"
+True,"pres>cont [[A,B+],[B**,C**]]","pres > cont [[A,B+],[B**,C**]]","source=concatenation, target=concatenation"
+True,"pres>cont [(A,B+),(B**,C**)]","pres > cont [(A,B+),(B**,C**)]","source=set, target=set"
+True,"pres>cont [[A,B+],(B**,C**)]","pres > cont [[A,B+],(B**,C**)]","source=concatenation, target=set"
+True,"pres>cont [(A,B+),[B**,C**]]","pres > cont [(A,B+),[B**,C**]]","source=set, target=concatenation"
+False,"pres>cont [(A,B+),[B**,C**],]","{'ZOMBIE__': {'Label': {'FormLabel': {'Form': {'FunctionLabel': [['FunctionExpr', {'Function': {'FunctionName': {'SpecificFunction': 'pres'}}}], ['Combinator', '>'], ['FunctionExpr', {'Function': {'FunctionName': {'SpecificFunction': 'cont'}}}]]}}}, 'ZOMBIE__': '[(A,B+),[B**,C**],]'}}",should fail
