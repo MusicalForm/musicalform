@@ -1,0 +1,146 @@
+# Frictionless Table Schema for the form label table that `musicalform transform` writes into a
+# datapackage. One row per form label: a hierarchy unit whose label joins several form labels
+# with "-" yields one row for each of them, and its unit columns are repeated on each row.
+facet: lcma_labels
+primaryKey:
+  - corpus
+  - piece
+  - timeline
+  - unit
+  - position
+fields:
+  # --- identification -------------------------------------------------------------------------
+  - name: corpus
+    type: string
+    title: Corpus
+    description: ""
+    constraints:
+      required: true
+  - name: piece
+    type: string
+    title: Piece identifier
+    description: ""
+    constraints:
+      required: true
+  - name: timeline
+    type: string
+    title: Timeline
+    description: ""
+    constraints:
+      required: true
+  - name: unit
+    type: integer
+    title: Unit index
+    description: ""
+    constraints:
+      required: true
+      minimum: 0
+  - name: position
+    type: integer
+    title: Position in label
+    description: ""
+    constraints:
+      required: true
+      minimum: 0
+  # --- the hierarchy unit, as exported by TiLiA -----------------------------------------------
+  - name: level
+    type: integer
+    title: Hierarchy level
+    description: ""
+    constraints:
+      minimum: 1
+  - name: start
+    type: number
+    title: Start (seconds)
+    description: ""
+  - name: end
+    type: number
+    title: End (seconds)
+    description: ""
+  - name: pre_start
+    type: number
+    title: Pre-start (seconds)
+    description: ""
+  - name: post_end
+    type: number
+    title: Post-end (seconds)
+    description: ""
+  - name: length
+    type: number
+    title: Length (seconds)
+    description: ""
+  - name: start_measure
+    type: integer
+    title: Start measure
+    description: ""
+  - name: start_beat
+    type: integer
+    title: Start beat
+    description: ""
+  - name: end_measure
+    type: integer
+    title: End measure
+    description: ""
+  - name: end_beat
+    type: integer
+    title: End beat
+    description: ""
+  - name: length_in_measures
+    type: string
+    title: Length in measures and beats
+    description: ""
+    constraints:
+      pattern: '^\[\d+, \d+\]$'
+  - name: comments
+    type: string
+    title: Comments
+    description: ""
+  # --- the label ------------------------------------------------------------------------------
+  - name: label
+    type: string
+    title: Unit label
+    description: ""
+    constraints:
+      required: true
+  - name: name
+    type: string
+    title: Unit name
+    description: ""
+  - name: form_label
+    type: string
+    title: Form label
+    description: ""
+    constraints:
+      required: true
+  - name: placeholder
+    type: string
+    title: Placeholder
+    description: ""
+  - name: function
+    type: string
+    title: Formal function
+    description: ""
+  - name: type
+    type: string
+    title: Formal type
+    description: ""
+  - name: material
+    type: string
+    title: Material references
+    description: ""
+  - name: certainty
+    type: string
+    title: Certainty
+    description: ""
+    constraints:
+      enum:
+        - default
+        - uncertain
+  - name: combinator
+    type: string
+    title: Combinator
+    description: ""
+    constraints:
+      enum:
+        - /
+        - ">"
