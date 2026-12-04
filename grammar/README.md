@@ -101,7 +101,7 @@ expression parses.
 
 Some labels pass the grammar, but `musicalform` cannot turn them into an `AnnotationLabel`, for example
 `mod [a*,b*]`, which gives one function two material positions. For these labels, the message states the
-reason, and no HTML file is written.
+reason. Because the grammar accepts them, the command writes no HTML file for them.
 
 If an expression of `-e` or `-f` does not parse, the command exits with status 1. Otherwise it exits with
 status 0.
@@ -217,9 +217,9 @@ useful: it shows the step-by-step parsing trace as an interactive HTML document,
 to pinpoint where and why a parse fails.
 
 `musicalform validate` writes the same HTML file for each label that does not parse
-(see [Labels that do not parse](#labels-that-do-not-parse)). The two differ in one respect: `validate`
-removes the spaces from the label before parsing it, and the generated parser keeps them. A label
-with spaces can therefore fail in the generated parser although `validate` accepts it.
+(see [Labels that do not parse](#labels-that-do-not-parse)). `validate` removes the spaces from the
+label before parsing it. The generated parser reads the label with its spaces, so a label with spaces
+can fail in the generated parser although `validate` accepts it.
 
 Additional flags:
 
