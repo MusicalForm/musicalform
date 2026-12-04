@@ -91,7 +91,7 @@ fields:
     title: Length in measures and beats
     description: ""
     constraints:
-      pattern: '^\[\d+, \d+\]$'
+      pattern: '^\[-?\d+, -?\d+\]$'
   - name: comments
     type: string
     title: Comments
