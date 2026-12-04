@@ -80,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
         "'<resource name>.errors'. Exit status: 0 if both validations pass, 1 if an errors file was "
         "written, 2 for a usage error, unusable input or a failed precondition (nothing is written), "
         "3 if the table was appended to the ZIP but the package descriptor could not be written. "
-        "Requires the optional dependencies: pip install \"musicalform[datapackage]\".",
+        'Requires the optional dependencies: pip install "musicalform[datapackage]".',
     )
     extract_parser.set_defaults(print_help=extract_parser.print_help)
     extract_input = extract_parser.add_mutually_exclusive_group()

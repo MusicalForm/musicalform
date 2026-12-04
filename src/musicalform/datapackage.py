@@ -49,13 +49,17 @@ class DescriptorWriteError(Exception):
     """The table was appended to the ZIP, but the package descriptor could not be written."""
 
     def __init__(self, member: str, zip_path: Path, descriptor_path: Path, cause: BaseException):
+        super().__init__(member, zip_path, descriptor_path, cause)
         self.member = member
         self.zip_path = zip_path
         self.descriptor_path = descriptor_path
         self.cause = cause
-        super().__init__(
-            f"The member {member} was appended to {zip_path}, but writing the package descriptor "
-            f"{descriptor_path} failed: {cause!r}. The member {member} is now not described by any resource."
+
+    def __str__(self) -> str:
+        return (
+            f"The member {self.member} was appended to {self.zip_path}, but writing the package descriptor "
+            f"{self.descriptor_path} failed: {self.cause!r}. "
+            f"The member {self.member} is now not described by any resource."
         )
 
 
