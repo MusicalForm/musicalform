@@ -8,6 +8,7 @@ import pytest
 from musicalform import __version__
 from musicalform.datapackage import (
     PreconditionError,
+    add_table_to_package,
     errors_file_path,
     load_schema,
     make_resource_descriptor,
@@ -111,6 +112,23 @@ def test_prepare_package_target_existing(tmp_path):
     assert not target.is_new
 
 
+def test_prepare_package_target_csv(tmp_path):
+    target = prepare_package_target(_package(tmp_path), FACET, fmt="csv")
+    assert target.fmt == "csv"
+    assert target.member == "corpus.lcma_labels.csv"
+    assert prepare_package_target(tmp_path / "new.zip", FACET, fmt="csv").member == "new.lcma_labels.csv"
+
+
+def test_add_table_to_package_in_csv(tmp_path):
+    zip_path = _package(tmp_path)
+    target = prepare_package_target(zip_path, FACET, fmt="csv")
+    df = pd.DataFrame({"a": ["x, y"]})
+    resource = add_table_to_package(target, df, {"fields": [{"name": "a", "type": "string"}]})
+    assert (resource["format"], resource["innerpath"]) == ("csv", "corpus.lcma_labels.csv")
+    with zipfile.ZipFile(zip_path) as zf:
+        assert zf.read("corpus.lcma_labels.csv") == b'a\n"x, y"\n'
+
+
 def test_prepare_package_target_new(tmp_path):
     target = prepare_package_target(tmp_path / "New Corpus.zip", FACET)
     assert target.is_new
@@ -120,14 +138,16 @@ def test_prepare_package_target_new(tmp_path):
 @pytest.mark.parametrize(
     "kwargs, message",
     [
-        ({"members": ("corpus.lcma_labels.tsv",)}, "already contains the member"),
+        ({"members": ("corpus.lcma_labels.tsv",)}, "already contains the member corpus.lcma_labels.tsv"),
+        ({"members": ("corpus.lcma_labels.csv",)}, "already contains the member corpus.lcma_labels.csv"),
         ({"resources": ("corpus.lcma_labels",)}, "already contains a resource"),
     ],
 )
-def test_prepare_package_target_existing_member_or_resource(tmp_path, kwargs, message):
+@pytest.mark.parametrize("fmt", ["tsv", "csv"])
+def test_prepare_package_target_existing_member_or_resource(tmp_path, kwargs, message, fmt):
     zip_path = _package(tmp_path, **kwargs)
     with pytest.raises(PreconditionError, match=message):
-        prepare_package_target(zip_path, FACET)
+        prepare_package_target(zip_path, FACET, fmt=fmt)
 
 
 def test_prepare_package_target_missing_descriptor(tmp_path):

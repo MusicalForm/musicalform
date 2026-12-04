@@ -379,6 +379,176 @@ def test_descriptor_write_failure_exit_status_3(corpus_dir, tmp_path, monkeypatc
 
 
 # ---------------------------------------------------------------------------
+# Table format: -o .csv, -o DIR/.csv, -z ZIP -o .csv
+# ---------------------------------------------------------------------------
+
+
+def assert_csv_resource(resource):
+    assert (resource["format"], resource["mediatype"]) == ("csv", "text/csv")
+    assert resource["dialect"] == {"csv": {"delimiter": ","}}
+
+
+def test_bare_csv_suffix_with_json(tmp_path, monkeypatch):
+    path = write_tilia_json(tmp_path / "folder" / "piece1.json", {"Form": GOOD_UNITS})
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    assert run(["extract", "-j", str(path), "-o", ".csv"]) == 0
+    assert list(cwd.iterdir()) == []
+    assert sorted(p.name for p in path.parent.iterdir()) == sorted(
+        ["piece1.json", "piece1.lcma_labels.csv", "piece1.lcma_labels.resource.json"]
+    )
+    assert len(read_table(path.parent / "piece1.lcma_labels.csv", sep=",")) == 4
+    descriptor = path.parent / "piece1.lcma_labels.resource.json"
+    resource = json.loads(descriptor.read_text(encoding="utf-8"))
+    assert resource["path"] == "piece1.lcma_labels.csv"
+    assert_csv_resource(resource)
+    assert frictionless.validate(str(descriptor)).valid
+
+
+def test_bare_csv_suffix_with_directory(corpus_dir):
+    assert run(["extract", "-d", str(corpus_dir), "-o", ".CSV"]) == 0
+    for sub, stem in (("a", "piece1"), ("b", "piece2")):
+        assert (corpus_dir / sub / f"{stem}.lcma_labels.csv").is_file()
+        assert not (corpus_dir / sub / f"{stem}.lcma_labels.tsv").exists()
+        descriptor = corpus_dir / sub / f"{stem}.lcma_labels.resource.json"
+        assert_csv_resource(json.loads(descriptor.read_text(encoding="utf-8")))
+        assert frictionless.validate(str(descriptor)).valid
+
+
+@pytest.mark.parametrize("suffix, sep", [(".csv", ","), (".tsv", "\t")])
+def test_directory_with_suffix(corpus_dir, tmp_path, suffix, sep):
+    out = tmp_path / "out"
+    assert run(["extract", "-d", str(corpus_dir), "-o", str(out / suffix)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == sorted(
+        [
+            "piece1.lcma_labels.resource.json",
+            f"piece1.lcma_labels{suffix}",
+            "piece2.lcma_labels.resource.json",
+            f"piece2.lcma_labels{suffix}",
+        ]
+    )
+    assert len(read_table(out / f"piece2.lcma_labels{suffix}", sep=sep)) == 4
+    for stem in ("piece1", "piece2"):
+        descriptor = out / f"{stem}.lcma_labels.resource.json"
+        resource = json.loads(descriptor.read_text(encoding="utf-8"))
+        assert resource["format"] == suffix[1:]
+        assert frictionless.validate(str(descriptor)).valid
+
+
+def test_current_directory_with_suffix(tmp_path, monkeypatch):
+    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_UNITS})
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    assert run(["extract", "-j", str(path), "-o", "./.csv"]) == 0
+    assert sorted(p.name for p in cwd.iterdir()) == ["piece1.lcma_labels.csv", "piece1.lcma_labels.resource.json"]
+
+
+def test_per_file_rerun_in_other_format_keeps_old_table(tmp_path):
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_UNITS})
+    assert run(["extract", "-j", str(path)]) == 0
+    tsv_before = (tmp_path / "piece1.lcma_labels.tsv").read_bytes()
+    assert run(["extract", "-j", str(path), "-o", ".csv"]) == 0
+    assert (tmp_path / "piece1.lcma_labels.tsv").read_bytes() == tsv_before
+    resource = json.loads((tmp_path / "piece1.lcma_labels.resource.json").read_text(encoding="utf-8"))
+    assert resource["path"] == "piece1.lcma_labels.csv"
+
+
+def test_csv_quoting_round_trip(tmp_path):
+    comment = 'first, second\nthird "quoted"'
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, comments=comment)]})
+    assert run(["extract", "-j", str(path), "-o", ".csv"]) == 0
+    rows = frictionless.Resource(str(tmp_path / "piece1.lcma_labels.resource.json")).read_rows()
+    assert [row["comments"] for row in rows] == [comment]
+
+
+def test_create_new_csv_package(corpus_dir, tmp_path):
+    zip_path = tmp_path / "new" / "fresh.zip"
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path), "-o", ".csv"]) == 0
+    descriptor_path = tmp_path / "new" / "fresh.datapackage.json"
+    resource = json.loads(descriptor_path.read_text(encoding="utf-8"))["resources"][0]
+    assert resource["name"] == "fresh.lcma_labels"
+    assert resource["innerpath"] == "fresh.lcma_labels.csv"
+    assert_csv_resource(resource)
+    with zipfile.ZipFile(zip_path) as zf:
+        assert zf.namelist() == ["fresh.lcma_labels.csv"]
+        df = pd.read_csv(zf.open("fresh.lcma_labels.csv"), keep_default_na=False, dtype=str)
+    assert len(df) == 8
+    assert frictionless.validate(str(descriptor_path)).valid
+
+
+def test_add_csv_to_existing_package(corpus_dir, tmp_path):
+    zip_path, descriptor_path = fake_package(tmp_path / "release")
+    before = json.loads(descriptor_path.read_text(encoding="utf-8"))
+    with zipfile.ZipFile(zip_path) as zf:
+        member_before = zf.read("corpus.fake.tsv")
+        info_before = zf.getinfo("corpus.fake.tsv")
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path), "-o", ".csv"]) == 0
+    with zipfile.ZipFile(zip_path) as zf:
+        assert zf.namelist() == ["corpus.fake.tsv", "corpus.lcma_labels.csv"]
+        assert zf.read("corpus.fake.tsv") == member_before
+        info_after = zf.getinfo("corpus.fake.tsv")
+        assert (info_after.CRC, info_after.compress_type, info_after.header_offset, info_after.compress_size) == (
+            info_before.CRC,
+            info_before.compress_type,
+            info_before.header_offset,
+            info_before.compress_size,
+        )
+        assert zf.getinfo("corpus.lcma_labels.csv").compress_type == zipfile.ZIP_DEFLATED
+    after = json.loads(descriptor_path.read_text(encoding="utf-8"))
+    assert list(after) == list(before)
+    assert after["resources"][0] == before["resources"][0]
+    resource = after["resources"][1]
+    assert (resource["path"], resource["compression"], resource["innerpath"]) == (
+        "corpus.zip",
+        "zip",
+        "corpus.lcma_labels.csv",
+    )
+    assert_csv_resource(resource)
+    assert frictionless.validate(str(descriptor_path)).valid
+
+
+def test_csv_quoting_round_trip_in_package(tmp_path):
+    comment = 'first, second\nthird "quoted"'
+    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, comments=comment)]})
+    zip_path, descriptor_path = fake_package(tmp_path / "release")
+    assert run(["extract", "-j", str(path), "-z", str(zip_path), "-o", ".csv"]) == 0
+    resource = frictionless.Package(str(descriptor_path)).get_resource("corpus.lcma_labels")
+    assert [row["comments"] for row in resource.read_rows()] == [comment]
+
+
+@pytest.mark.parametrize(
+    "first, second, found",
+    [
+        ([], ["-o", ".csv"], "corpus.lcma_labels.tsv"),
+        (["-o", ".csv"], [], "corpus.lcma_labels.csv"),
+        (["-o", ".csv"], ["-o", ".csv"], "corpus.lcma_labels.csv"),
+        (["-o", ".csv"], ["-o", ".tsv"], "corpus.lcma_labels.csv"),
+    ],
+)
+def test_package_rerun_in_either_format_stops(corpus_dir, tmp_path, capsys, first, second, found):
+    zip_path, _ = fake_package(tmp_path / "release")
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)] + first) == 0
+    capsys.readouterr()
+    before = _snapshot(zip_path.parent)
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)] + second) == 2
+    assert f"already contains the member {found}" in capsys.readouterr().err
+    assert _snapshot(zip_path.parent) == before
+
+
+@pytest.mark.parametrize("output", ["all.csv", "all.tsv", "out", "out/.csv", "./.csv"])
+def test_zip_with_output_other_than_suffix(corpus_dir, tmp_path, monkeypatch, capsys, output):
+    monkeypatch.chdir(tmp_path)
+    zip_path = tmp_path / "pkg.zip"
+    corpus_before = sorted(corpus_dir.rglob("*"))
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path), "-o", output]) == 2
+    assert "with -z, -o takes only a suffix (.tsv or .csv)" in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["my_corpus"]
+    assert sorted(corpus_dir.rglob("*")) == corpus_before
+
+
+# ---------------------------------------------------------------------------
 # Unusable input and exit status 2
 # ---------------------------------------------------------------------------
 
@@ -413,7 +583,7 @@ def test_missing_input(tmp_path):
 
 def test_usage_error_exit_status_2(tmp_path):
     with pytest.raises(SystemExit) as excinfo:
-        run(["extract", "-j", "a.json", "-o", "x.tsv", "-z", "x.zip"])
+        run(["extract", "-j", "a.json", "-d", "dir"])
     assert excinfo.value.code == 2
 
 
