@@ -101,3 +101,17 @@ def test_grammar_validate_script_runs():
     result = subprocess.run([sys.executable, str(script), "-e", "bi"], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "FormLabel" in result.stdout or "AnnotationLabel" in result.stdout
+
+
+def test_parse_file_equals_parse_expression_for_label_with_spaces(tmp_path):
+    from musicalform.cli.validate import parse_expression_as_objects, parse_file_as_objects
+
+    expression = 'pres [(A,B+,C*)] - pres > cont [[A!**,B**]] - pres>cont|"pd" [A°^,B**]'
+    label = tmp_path / "label.txt"
+    label.write_bytes((expression + "\r\n").encode("utf-8"))
+    assert parse_file_as_objects(label) == parse_expression_as_objects(expression)
+
+
+def test_grammar_test_symbol_parses():
+    test_symbol = Path(__file__).parents[1] / "grammar" / "test_symbol"
+    assert run(["validate", "-f", str(test_symbol)]) == 0

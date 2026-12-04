@@ -13,18 +13,17 @@ import json
 import sys
 from pathlib import Path
 from pprint import pprint
-from typing import Optional, Tuple
+from typing import Optional
 
 import pandas as pd
 from DHParser import RootNode
 
 # NOTE: lcma_standardParser.py lives alongside this file in the cli/ package.
-from musicalform.cli.lcma_standardParser import compile_src
 from musicalform.cli.main import expand_path
 
 # All domain objects come from the musicalform library.
 from musicalform.core import AnnotationLabel
-from musicalform.utils import parse_expression_as_dict
+from musicalform.utils import parse_expression, parse_expression_as_dict
 
 VERBOSE = False
 
@@ -45,10 +44,15 @@ def parse_tree(tree: dict) -> AnnotationLabel:
 # ---------------------------------------------------------------------------
 
 
-def parse_file(file):
-    T: Tuple[RootNode, list] = compile_src(file)
-    result, errors = T
-    return result
+def read_label_file(file) -> str:
+    """The form label stored in a text file, without surrounding whitespace."""
+    with open(file, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def parse_file(file) -> RootNode:
+    """Parse the form label in a text file exactly as the same label passed as an expression."""
+    return parse_expression(read_label_file(file))
 
 
 def parse_file_as(file, format):
@@ -193,8 +197,7 @@ def main(
         if out_path:
             _validate_and_report(expression, out_path)
     if txt_file:
-        with open(txt_file, "r", encoding="utf-8") as f:
-            file_expression = f.read().strip()
+        file_expression = read_label_file(txt_file)
         all_parse = _parse_and_print(file_expression, str(txt_file)) and all_parse
         out_path = _resolve_single_output(output, default_stem=Path(txt_file).stem)
         if out_path:
