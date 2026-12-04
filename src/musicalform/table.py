@@ -77,12 +77,18 @@ def load_hierarchy_timelines(json_path: str | Path) -> list[tuple[dict, list[dic
     """Return ``(timeline_props, components)`` for each hierarchy timeline of a TiLiA export.
 
     The list is empty if the file is not valid JSON, is not a TiLiA export (its first key is not
-    ``timelines``), or has no hierarchy timeline with components.
+    ``timelines``), has no hierarchy timeline with components, or has a structure that differs from
+    a TiLiA export, for example a ``timelines`` value that is not a list of timeline dicts or a
+    ``components`` value that is not a list of component dicts.
     """
     try:
-        return [(props, components) for props, _, components in iter_timelines(json_path, kinds=HIERARCHY_KINDS)]
-    except ValueError:  # includes json.JSONDecodeError and UnicodeDecodeError
+        timelines = [(props, components) for props, _, components in iter_timelines(json_path, kinds=HIERARCHY_KINDS)]
+    except (ValueError, TypeError, AttributeError):  # ValueError includes JSON and Unicode decoding errors
         return []
+    for _, components in timelines:
+        if not isinstance(components, list) or not all(isinstance(component, dict) for component in components):
+            return []
+    return timelines
 
 
 def _unit_sort_key(component: dict) -> tuple[float, float]:

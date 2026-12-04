@@ -410,3 +410,28 @@ def test_missing_frictionless(tmp_path, monkeypatch, capsys):
     assert run(["extract", "-j", str(path)]) == 2
     assert 'pip install "musicalform[datapackage]"' in capsys.readouterr().err
     assert sorted(p.name for p in tmp_path.iterdir()) == ["piece1.json"]
+
+
+MALFORMED_TILIA = [
+    {"timelines": {"a": {"kind": "Hierarchy"}}},
+    {"timelines": [1, 2]},
+    {"timelines": [{"kind": "Hierarchy", "name": "Form", "components": {"a": make_unit("bi", 0.0, 1.0)}}]},
+]
+
+
+@pytest.mark.parametrize("content", MALFORMED_TILIA)
+def test_malformed_tilia_json_with_json_option(content, tmp_path, capsys):
+    path = tmp_path / "malformed.json"
+    path.write_text(json.dumps(content), encoding="utf-8")
+    assert run(["extract", "-j", str(path)]) == 2
+    assert "is not a TiLiA export" in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["malformed.json"]
+
+
+@pytest.mark.parametrize("content", MALFORMED_TILIA)
+def test_malformed_tilia_json_skipped_with_directory_option(content, corpus_dir, tmp_path, capsys):
+    (corpus_dir / "malformed.json").write_text(json.dumps(content), encoding="utf-8")
+    table = tmp_path / "all.tsv"
+    assert run(["extract", "-d", str(corpus_dir), "-o", str(table), "-v"]) == 0
+    assert "Skipping" in capsys.readouterr().out
+    assert list(read_table(table).piece.unique()) == ["piece1", "piece2"]
