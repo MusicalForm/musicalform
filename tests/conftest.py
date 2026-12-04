@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 
-def make_unit(label, start, end, level=1, **kwargs):
+def make_component(label, start, end, level=1, **kwargs):
     """A TiLiA hierarchy component with the fields of a TiLiA export."""
     component = {
         "comments": "",
@@ -51,5 +51,5 @@ def tilia_json():
 
 
 @pytest.fixture
-def unit():
-    return make_unit
+def component():
+    return make_component

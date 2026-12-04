@@ -74,7 +74,7 @@ With `-z`, `-o` takes only the bare suffix `.tsv` or `.csv`. `-o ./.csv` writes 
 
 The table has one row per form label, so a label such as `cad - cont` gives one row per interpretation.
 The primary key is `corpus, piece, timeline, level, nth_on_level, interpretation`. Level 1 is the bottom level.
-The rows are ordered by start time, and units with the same start time from the highest level down.
+The rows are ordered by start time, and components with the same start time from the highest level down.
 `component_id` stays empty for now.
 The columns are described in [`src/musicalform/schemas/lcma_labels.schema.yaml`](src/musicalform/schemas/lcma_labels.schema.yaml).
 

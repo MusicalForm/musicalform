@@ -1,9 +1,9 @@
 # Frictionless Table Schema for the form label table written by `musicalform extract`.
-# One row per interpretation: a hierarchy unit whose label joins several form labels with "-" yields
-# one row for each of them, and its unit columns are repeated on each row. A unit whose label does
+# One row per interpretation: a hierarchy component whose label joins several form labels with "-" yields
+# one row for each of them, and its component columns are repeated on each row. A component whose label does
 # not parse yields a single row (interpretation 0) with the label columns after `label` left empty.
-# Row order: by piece and timeline, then by start time; units with the same start time from the
-# highest level down, so that a unit precedes the units it contains; the rows of one unit in the
+# Row order: by piece and timeline, then by start time; components with the same start time from the
+# highest level down, so that a component precedes the components it contains; the rows of one component in the
 # order of `interpretation`.
 facet: lcma_labels
 primaryKey:
@@ -36,49 +36,49 @@ fields:
   - name: level
     type: integer
     title: Hierarchy level
-    description: "The level of the hierarchy unit within its timeline. Level 1 is the bottom level, which holds the smallest units. The highest number is the top level, the root of the hierarchy, whose unit contains all others."
+    description: "The level of the hierarchy component within its timeline. Level 1 is the bottom level, which holds the smallest components. The highest number is the top level, the root of the hierarchy, whose component contains all others."
     constraints:
       required: true
       minimum: 1
   - name: nth_on_level
     type: integer
-    title: Unit number on its level
-    description: "The 0-based number of the unit among all units of the same level in the same timeline, counted in order of start time. Together with `timeline` and `level`, it identifies a unit within a piece. musicalform assigns this number because TiLiA's JSON exports contain no unit identifiers. The number of a unit changes when a unit is added or removed before it on the same level."
+    title: Component number on its level
+    description: "The 0-based number of the component among all components of the same level in the same timeline, counted in order of start time. Together with `timeline` and `level`, it identifies a component within a piece. musicalform assigns this number because TiLiA's JSON exports contain no component identifiers. The number of a component changes when a component is added or removed before it on the same level."
     constraints:
       required: true
       minimum: 0
   - name: interpretation
     type: integer
     title: Interpretation number
-    description: "The 0-based number of the form label within the unit's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the unit and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0."
+    description: "The 0-based number of the form label within the component's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the component and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0."
     constraints:
       required: true
       minimum: 0
   - name: component_id
     type: string
     title: TiLiA component ID
-    description: "The identifier that TiLiA gives the hierarchy unit. It is empty for now because TiLiA's JSON exports do not contain it."
-  # --- the hierarchy unit, as exported by TiLiA -----------------------------------------------
+    description: "The identifier that TiLiA gives the hierarchy component. It is empty for now because TiLiA's JSON exports do not contain it."
+  # --- the hierarchy component, as exported by TiLiA -----------------------------------------------
   - name: start
     type: number
     title: Start (seconds)
-    description: "The time in the recording, in seconds, at which the unit starts."
+    description: "The time in the recording, in seconds, at which the component starts."
   - name: end
     type: number
     title: End (seconds)
-    description: "The time in the recording, in seconds, at which the unit ends."
+    description: "The time in the recording, in seconds, at which the component ends."
   - name: pre_start
     type: number
     title: Pre-start (seconds)
-    description: "The time in seconds at which the unit's extension to the left begins, for example an upbeat. It equals `start` if the unit has no such extension."
+    description: "The time in seconds at which the component's extension to the left begins, for example an upbeat. It equals `start` if the component has no such extension."
   - name: post_end
     type: number
     title: Post-end (seconds)
-    description: "The time in seconds at which the unit's extension to the right ends. It equals `end` if the unit has no such extension."
+    description: "The time in seconds at which the component's extension to the right ends. It equals `end` if the component has no such extension."
   - name: length
     type: number
     title: Length (seconds)
-    description: "The duration of the unit in seconds, that is, `end` minus `start`."
+    description: "The duration of the component in seconds, that is, `end` minus `start`."
   - name: start_measure
     type: integer
     title: Start measure
@@ -90,7 +90,7 @@ fields:
   - name: end_measure
     type: integer
     title: End measure
-    description: "The number of the measure that contains the time `end`. A unit that ends on a downbeat therefore has the following measure here. For a unit that ends at a repeat sign, TiLiA gives the measure at which the repetition begins, which is wrong."
+    description: "The number of the measure that contains the time `end`. A component that ends on a downbeat therefore has the following measure here. For a component that ends at a repeat sign, TiLiA gives the measure at which the repetition begins, which is wrong."
   - name: end_beat
     type: integer
     title: End beat
@@ -98,24 +98,24 @@ fields:
   - name: length_in_measures
     type: string
     title: Length in measures and beats
-    description: "The length of the unit as `[measures, beats]`, computed by TiLiA from the beat timeline. For example, `[3, 1]` means three measures and one beat. Units that end at a repeat sign have wrong values, which are negative for some of them and are then reported as schema errors."
+    description: "The length of the component as `[measures, beats]`, computed by TiLiA from the beat timeline. For example, `[3, 1]` means three measures and one beat. Components that end at a repeat sign have wrong values, which are negative for some of them and are then reported as schema errors."
     constraints:
       pattern: '^\[\d+, \d+\]$'
   - name: comments
     type: string
     title: Comments
-    description: "The comment that the annotator attached to the unit in TiLiA."
+    description: "The comment that the annotator attached to the component in TiLiA."
   # --- the label ------------------------------------------------------------------------------
   - name: label
     type: string
-    title: Unit label
-    description: "The unit's label exactly as the annotator wrote it in TiLiA. It is repeated on each row of the unit."
+    title: Component label
+    description: "The component's label exactly as the annotator wrote it in TiLiA. It is repeated on each row of the component."
     constraints:
       required: true
   - name: name
     type: string
-    title: Unit name
-    description: "The name before the colon at the start of the label, for example `a` in `a: ant`. It is empty if the label has no name, and it is repeated on each row of the unit."
+    title: Component name
+    description: "The name before the colon at the start of the label, for example `a` in `a: ant`. It is empty if the label has no name, and it is repeated on each row of the component."
   - name: form_label
     type: string
     title: Form label

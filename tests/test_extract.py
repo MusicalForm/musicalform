@@ -9,9 +9,13 @@ import pytest
 import musicalform.datapackage
 from musicalform.cli.main import run
 
-from .conftest import make_unit, write_tilia_json
+from .conftest import make_component, write_tilia_json
 
-GOOD_UNITS = [make_unit("bi", 0.0, 2.0), make_unit("cad - cont", 2.0, 4.0), make_unit("a: ant", 0.0, 4.0, level=2)]
+GOOD_COMPONENTS = [
+    make_component("bi", 0.0, 2.0),
+    make_component("cad - cont", 2.0, 4.0),
+    make_component("a: ant", 0.0, 4.0, level=2),
+]
 
 
 def read_table(path, sep="\t"):
@@ -22,8 +26,10 @@ def read_table(path, sep="\t"):
 def corpus_dir(tmp_path):
     """A directory with two TiLiA exports in subfolders and two files that are skipped."""
     root = tmp_path / "my_corpus"
-    write_tilia_json(root / "a" / "piece1.json", {"Form": GOOD_UNITS})
-    write_tilia_json(root / "b" / "piece2.json", {"Form": GOOD_UNITS[:1], "Form (Alternative)": GOOD_UNITS[1:]})
+    write_tilia_json(root / "a" / "piece1.json", {"Form": GOOD_COMPONENTS})
+    write_tilia_json(
+        root / "b" / "piece2.json", {"Form": GOOD_COMPONENTS[:1], "Form (Alternative)": GOOD_COMPONENTS[1:]}
+    )
     (root / "b" / "other.json").write_text(json.dumps({"name": "not tilia", "timelines": []}), encoding="utf-8")
     (root / "notes.txt").write_text("not json", encoding="utf-8")
     return root
@@ -72,7 +78,7 @@ def fake_package(folder, name="corpus"):
 
 
 def test_json_without_output(tmp_path, capsys):
-    path = write_tilia_json(tmp_path / "folder" / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "folder" / "piece1.json", {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-j", str(path)]) == 0
     folder = path.parent
     table = folder / "piece1.lcma_labels.tsv"
@@ -118,7 +124,7 @@ def test_output_directory(corpus_dir, tmp_path):
 
 
 def test_output_directory_with_json(tmp_path):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_COMPONENTS})
     out = tmp_path / "out"
     assert run(["extract", "-j", str(path), "-o", str(out)]) == 0
     assert (out / "piece1.lcma_labels.tsv").is_file()
@@ -146,7 +152,7 @@ def test_output_table_path(corpus_dir, tmp_path, suffix, sep):
 
 
 def test_resource_name_made_valid(tmp_path):
-    path = write_tilia_json(tmp_path / "D790ländler07.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "D790ländler07.json", {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-j", str(path)]) == 0
     resource = json.loads((tmp_path / "D790ländler07.lcma_labels.resource.json").read_text(encoding="utf-8"))
     assert resource["name"] == "d790l_ndler07.lcma_labels"
@@ -159,7 +165,9 @@ def test_resource_name_made_valid(tmp_path):
 
 
 def test_label_errors_file_and_removal(tmp_path, capsys):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_UNITS + [make_unit("cad - cnt", 4.0, 6.0)]})
+    path = write_tilia_json(
+        tmp_path / "piece1.json", {"Form": GOOD_COMPONENTS + [make_component("cad - cnt", 4.0, 6.0)]}
+    )
     table = tmp_path / "out" / "all.tsv"
     assert run(["extract", "-j", str(path), "-o", str(table), "-v"]) == 1
     assert "cad - cnt" in capsys.readouterr().out
@@ -170,13 +178,13 @@ def test_label_errors_file_and_removal(tmp_path, capsys):
     assert not (tmp_path / "out" / "all.resource.errors").exists()
     assert len(read_table(table)) == 5
 
-    write_tilia_json(path, {"Form": GOOD_UNITS})
+    write_tilia_json(path, {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-j", str(path), "-o", str(table)]) == 0
     assert not label_errors.exists()
 
 
 def test_schema_errors_file_and_removal(tmp_path):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, level=1.5)]})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_component("bi", 0.0, 2.0, level=1.5)]})
     assert run(["extract", "-j", str(path)]) == 1
     schema_errors = tmp_path / "piece1.lcma_labels.resource.errors"
     text = schema_errors.read_text(encoding="utf-8")
@@ -185,13 +193,13 @@ def test_schema_errors_file_and_removal(tmp_path):
     assert "type-error" in text and "'fieldName': 'level'" in text
     assert not (tmp_path / "piece1.lcma_labels.errors").exists()
 
-    write_tilia_json(path, {"Form": GOOD_UNITS})
+    write_tilia_json(path, {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-j", str(path)]) == 0
     assert not schema_errors.exists()
 
 
 def test_schema_errors_only_for_failing_tasks(tmp_path):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, level=1.5)]})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_component("bi", 0.0, 2.0, level=1.5)]})
     assert run(["extract", "-j", str(path)]) == 1
     text = (tmp_path / "piece1.lcma_labels.resource.errors").read_text(encoding="utf-8")
     assert text.count("'valid': False") == 1
@@ -232,7 +240,7 @@ def test_corpus_option_overrides_package_name(corpus_dir, tmp_path):
 
 
 def test_duplicate_piece_names(corpus_dir, capsys):
-    write_tilia_json(corpus_dir / "c" / "piece1.json", {"Form": GOOD_UNITS})
+    write_tilia_json(corpus_dir / "c" / "piece1.json", {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-d", str(corpus_dir)]) == 2
     err = capsys.readouterr().err
     assert str(corpus_dir / "a" / "piece1.json") in err
@@ -300,7 +308,9 @@ def test_create_new_package(corpus_dir, tmp_path):
 
 
 def test_package_label_errors(tmp_path):
-    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_UNITS + [make_unit("cad - cnt", 4, 6)]})
+    path = write_tilia_json(
+        tmp_path / "in" / "piece1.json", {"Form": GOOD_COMPONENTS + [make_component("cad - cnt", 4, 6)]}
+    )
     zip_path, descriptor_path = fake_package(tmp_path / "release")
     assert run(["extract", "-j", str(path), "-z", str(zip_path)]) == 1
     assert (zip_path.parent / "corpus.lcma_labels.errors").is_file()
@@ -308,7 +318,7 @@ def test_package_label_errors(tmp_path):
 
 
 def test_package_schema_errors(tmp_path):
-    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_COMPONENTS})
     zip_path, descriptor_path = fake_package(tmp_path / "release")
     descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
     descriptor["resources"][0]["schema"]["fields"][2]["type"] = "date"  # invalidates the fake resource
@@ -389,7 +399,7 @@ def assert_csv_resource(resource):
 
 
 def test_bare_csv_suffix_with_json(tmp_path, monkeypatch):
-    path = write_tilia_json(tmp_path / "folder" / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "folder" / "piece1.json", {"Form": GOOD_COMPONENTS})
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
@@ -437,7 +447,7 @@ def test_directory_with_suffix(corpus_dir, tmp_path, suffix, sep):
 
 
 def test_current_directory_with_suffix(tmp_path, monkeypatch):
-    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": GOOD_COMPONENTS})
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
@@ -446,7 +456,7 @@ def test_current_directory_with_suffix(tmp_path, monkeypatch):
 
 
 def test_per_file_rerun_in_other_format_keeps_old_table(tmp_path):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_COMPONENTS})
     assert run(["extract", "-j", str(path)]) == 0
     tsv_before = (tmp_path / "piece1.lcma_labels.tsv").read_bytes()
     assert run(["extract", "-j", str(path), "-o", ".csv"]) == 0
@@ -457,7 +467,7 @@ def test_per_file_rerun_in_other_format_keeps_old_table(tmp_path):
 
 def test_csv_quoting_round_trip(tmp_path):
     comment = 'first, second\nthird "quoted"'
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, comments=comment)]})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": [make_component("bi", 0.0, 2.0, comments=comment)]})
     assert run(["extract", "-j", str(path), "-o", ".csv"]) == 0
     rows = frictionless.Resource(str(tmp_path / "piece1.lcma_labels.resource.json")).read_rows()
     assert [row["comments"] for row in rows] == [comment]
@@ -511,7 +521,9 @@ def test_add_csv_to_existing_package(corpus_dir, tmp_path):
 
 def test_csv_quoting_round_trip_in_package(tmp_path):
     comment = 'first, second\nthird "quoted"'
-    path = write_tilia_json(tmp_path / "in" / "piece1.json", {"Form": [make_unit("bi", 0.0, 2.0, comments=comment)]})
+    path = write_tilia_json(
+        tmp_path / "in" / "piece1.json", {"Form": [make_component("bi", 0.0, 2.0, comments=comment)]}
+    )
     zip_path, descriptor_path = fake_package(tmp_path / "release")
     assert run(["extract", "-j", str(path), "-z", str(zip_path), "-o", ".csv"]) == 0
     resource = frictionless.Package(str(descriptor_path)).get_resource("corpus.lcma_labels")
@@ -588,7 +600,7 @@ def test_usage_error_exit_status_2(tmp_path):
 
 
 def test_missing_frictionless(tmp_path, monkeypatch, capsys):
-    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_UNITS})
+    path = write_tilia_json(tmp_path / "piece1.json", {"Form": GOOD_COMPONENTS})
     monkeypatch.setitem(sys.modules, "frictionless", None)
     assert run(["extract", "-j", str(path)]) == 2
     assert 'pip install "musicalform[datapackage]"' in capsys.readouterr().err
@@ -598,7 +610,7 @@ def test_missing_frictionless(tmp_path, monkeypatch, capsys):
 MALFORMED_TILIA = [
     {"timelines": {"a": {"kind": "Hierarchy"}}},
     {"timelines": [1, 2]},
-    {"timelines": [{"kind": "Hierarchy", "name": "Form", "components": {"a": make_unit("bi", 0.0, 1.0)}}]},
+    {"timelines": [{"kind": "Hierarchy", "name": "Form", "components": {"a": make_component("bi", 0.0, 1.0)}}]},
 ]
 
 
@@ -631,7 +643,9 @@ def test_stale_package_errors_files_removed(corpus_dir, tmp_path):
 
 
 def test_non_ascii_stem_errors_file_and_resource_name(tmp_path):
-    path = write_tilia_json(tmp_path / "D790ländler07.json", {"Form": GOOD_UNITS + [make_unit("cad - cnt", 4.0, 6.0)]})
+    path = write_tilia_json(
+        tmp_path / "D790ländler07.json", {"Form": GOOD_COMPONENTS + [make_component("cad - cnt", 4.0, 6.0)]}
+    )
     assert run(["extract", "-j", str(path)]) == 1
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "D790ländler07.json",

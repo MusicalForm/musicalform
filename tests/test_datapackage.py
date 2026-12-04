@@ -19,7 +19,7 @@ from musicalform.datapackage import (
 )
 from musicalform.table import COLUMNS, FACET, form_label_table
 
-from .conftest import make_unit, write_tilia_json
+from .conftest import make_component, write_tilia_json
 
 
 def test_schema_is_valid_table_schema():
@@ -32,7 +32,7 @@ def test_schema_is_valid_table_schema():
 def test_table_columns_equal_schema_fields(tmp_path):
     field_names = [field["name"] for field in load_schema(FACET)["fields"]]
     assert list(COLUMNS) == field_names
-    path = write_tilia_json(tmp_path / "p.json", {"Form": [make_unit("bi", 0.0, 1.0)]})
+    path = write_tilia_json(tmp_path / "p.json", {"Form": [make_component("bi", 0.0, 1.0)]})
     df, _ = form_label_table(path, corpus="c")
     assert list(df.columns) == field_names
 

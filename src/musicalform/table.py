@@ -1,14 +1,14 @@
-"""The form label table: one row per form label of the hierarchy units in TiLiA JSON exports.
+"""The form label table: one row per form label of the hierarchy components in TiLiA JSON exports.
 
-A hierarchy unit whose label joins several form labels with ``-`` yields one row per form label
-(one per interpretation), and the unit's columns are repeated on each row. A unit whose label does
+A hierarchy component whose label joins several form labels with ``-`` yields one row per form label
+(one per interpretation), and the component's columns are repeated on each row. A component whose label does
 not parse yields a single row with ``interpretation`` 0 and empty label columns after ``label``; its
 parser message is collected as a :class:`LabelError`. The columns are those of the Table Schema
 ``schemas/<FACET>.schema.yaml``.
 
-A unit is addressed by ``(timeline, level, nth_on_level)``: ``nth_on_level`` counts the units of
+A component is addressed by ``(timeline, level, nth_on_level)``: ``nth_on_level`` counts the components of
 one level of one timeline from 0 in order of start time. The rows of a timeline are ordered by
-start time, and units with the same start time from the highest level down (:func:`sort_units`).
+start time, and components with the same start time from the highest level down (:func:`sort_components`).
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ HIERARCHY_KINDS = ["HIERARCHY_TIMELINE"]
 
 @dataclass(frozen=True)
 class LabelError:
-    """A hierarchy unit whose label does not parse."""
+    """A hierarchy component whose label does not parse."""
 
     piece: str
     timeline: str
@@ -100,22 +100,22 @@ def load_hierarchy_timelines(json_path: str | Path) -> list[tuple[dict, list[dic
     return timelines
 
 
-def _unit_sort_key(component: dict) -> tuple[float, float]:
+def _component_sort_key(component: dict) -> tuple[float, float]:
     start = component.get("start")
     level = component.get("level")
     return (math.inf if start is None else start, -(0 if level is None else level))
 
 
-def sort_units(components: list[dict]) -> list[dict]:
-    """Sort hierarchy units by ``start``, and units with the same ``start`` by ``level``, highest first.
+def sort_components(components: list[dict]) -> list[dict]:
+    """Sort hierarchy components by ``start``, and components with the same ``start`` by ``level``, highest first.
 
-    A unit therefore comes before the units it contains. The sort is stable. It uses seconds because
+    A component therefore comes before the components it contains. The sort is stable. It uses seconds because
     a repeated passage plays the same measures a second time.
     """
-    return sorted(components, key=_unit_sort_key)
+    return sorted(components, key=_component_sort_key)
 
 
-def number_units_on_level(components: list[dict]) -> list[int]:
+def number_components_on_level(components: list[dict]) -> list[int]:
     """``nth_on_level`` for each of the sorted ``components``: the number of components of the same
     ``level`` that precede it."""
     counts: dict = {}
@@ -164,36 +164,36 @@ def timeline_rows(
     piece: str,
     timeline: str,
 ) -> tuple[list[dict], list[LabelError]]:
-    """Rows and label errors for the units of one hierarchy timeline."""
+    """Rows and label errors for the components of one hierarchy timeline."""
     rows: list[dict] = []
     errors: list[LabelError] = []
     empty_label_columns = {column: "" for column in LABEL_COLUMNS}
-    sorted_components = sort_units(components)
-    for nth_on_level, component in zip(number_units_on_level(sorted_components), sorted_components):
+    sorted_components = sort_components(components)
+    for nth_on_level, component in zip(number_components_on_level(sorted_components), sorted_components):
         label = _cell(component.get("label"))
         level = _cell(component.get("level"))
         address = {"piece": piece, "timeline": timeline, "level": level, "nth_on_level": nth_on_level}
-        unit_columns = {"corpus": corpus, **address, "component_id": ""}
-        unit_columns.update({column: _cell(component.get(column)) for column in TILIA_COLUMNS})
-        unit_columns["label"] = label
+        component_columns = {"corpus": corpus, **address, "component_id": ""}
+        component_columns.update({column: _cell(component.get(column)) for column in TILIA_COLUMNS})
+        component_columns["label"] = label
         if not str(label).strip():
             # The parser reads an empty string as a file name, so empty labels are not passed to it.
             errors.append(LabelError(**address, label=str(label), message="empty label"))
-            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns})
+            rows.append({**component_columns, "interpretation": 0, **empty_label_columns})
             continue
         try:
             annotation = AnnotationLabel.from_string(str(label))
         except Exception as e:
             errors.append(LabelError(**address, label=str(label), message=str(e)))
-            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns})
+            rows.append({**component_columns, "interpretation": 0, **empty_label_columns})
             continue
         name = annotation.name or ""
         if not annotation.form_labels:
-            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns, "name": name})
+            rows.append({**component_columns, "interpretation": 0, **empty_label_columns, "name": name})
             continue
         for interpretation, form_label in enumerate(annotation.form_labels):
             rows.append(
-                {**unit_columns, "interpretation": interpretation, "name": name, **form_label_columns(form_label)}
+                {**component_columns, "interpretation": interpretation, "name": name, **form_label_columns(form_label)}
             )
     return rows, errors
 
@@ -211,7 +211,7 @@ def form_label_table(
         piece: Value of the ``piece`` column. Defaults to the file name without its extension.
 
     Returns:
-        The table and the list of units whose label does not parse, or None if the file is not a
+        The table and the list of components whose label does not parse, or None if the file is not a
         TiLiA export with a hierarchy timeline.
     """
     timelines = load_hierarchy_timelines(json_path)
@@ -245,7 +245,7 @@ def write_label_errors(errors: list[LabelError], errors_file: str | Path, verbos
     """Write the label errors file, or remove an existing one if ``errors`` is empty.
 
     Args:
-        errors: The units whose label does not parse.
+        errors: The components whose label does not parse.
         errors_file: Path of the label errors file.
         verbose: Also print each entry to the console.
 

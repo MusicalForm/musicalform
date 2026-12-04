@@ -134,7 +134,7 @@ def _default_corpus(json_file: Optional[str], json_dir: Optional[str]) -> str:
     return Path(json_file).resolve().parent.name
 
 
-def _count_units(df: pd.DataFrame) -> int:
+def _count_components(df: pd.DataFrame) -> int:
     return len(df[["piece", "timeline", "level", "nth_on_level"]].drop_duplicates())
 
 
@@ -175,8 +175,8 @@ def write_outputs(outputs: list[Output], schema: dict, creator: dict, verbose: b
         write_descriptor(descriptor, output.descriptor_path)
         n_files = len(output.pieces)
         print(
-            f"Wrote {len(df)} rows ({_count_units(df)} units) from {n_files} file{'s' if n_files != 1 else ''} "
-            f"to {output.table_path}"
+            f"Wrote {len(df)} rows ({_count_components(df)} components) from {n_files} "
+            f"file{'s' if n_files != 1 else ''} to {output.table_path}"
         )
         schema_valid = validate_descriptor(output.descriptor_path)
         labels_written = write_label_errors(label_errors, output.label_errors_path, verbose=verbose)
@@ -202,7 +202,7 @@ def write_to_package(
         return EXIT_UNDESCRIBED_MEMBER
     action = "Created" if target.is_new else "Updated"
     print(
-        f"Appended {target.member} with {len(df)} rows ({_count_units(df)} units) from {len(pieces)} files "
+        f"Appended {target.member} with {len(df)} rows ({_count_components(df)} components) from {len(pieces)} files "
         f"to {target.zip_path}. {action} {target.descriptor_path}"
     )
     schema_valid = validate_descriptor(target.descriptor_path)

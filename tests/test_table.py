@@ -3,27 +3,27 @@ import json
 import pytest
 
 from musicalform import __version__
-from musicalform.table import COLUMNS, LabelError, form_label_table, sort_units, write_label_errors
+from musicalform.table import COLUMNS, LabelError, form_label_table, sort_components, write_label_errors
 
-from .conftest import make_unit, write_tilia_json
+from .conftest import make_component, write_tilia_json
 
 
 @pytest.fixture
 def piece(tmp_path):
     """One piece with two hierarchy timelines covering the cases of the form label table."""
     form = [
-        # given in TiLiA's export order: all level-1 units first, then level 2, then level 3
-        make_unit("bi", 0.0, 2.0, level=1),
-        make_unit("ci", 2.0, 4.0, level=1),
-        make_unit("y: frag/cad", 6.0, 8.0, level=1),
-        make_unit("a: ant", 0.0, 4.0, level=2),
-        make_unit("cad - cont", 6.0, 8.0, level=2),
-        make_unit("ant|pd [A]", 4.0, 6.0, level=2),
-        make_unit("theme|pd", 0.0, 8.0, level=3),
-        make_unit("%!", 8.0, 16.0, level=3, length_in_measures=[-4, 1]),
-        make_unit("cad - cnt", 16.0, 18.0, level=1),
+        # given in TiLiA's export order: all level-1 components first, then level 2, then level 3
+        make_component("bi", 0.0, 2.0, level=1),
+        make_component("ci", 2.0, 4.0, level=1),
+        make_component("y: frag/cad", 6.0, 8.0, level=1),
+        make_component("a: ant", 0.0, 4.0, level=2),
+        make_component("cad - cont", 6.0, 8.0, level=2),
+        make_component("ant|pd [A]", 4.0, 6.0, level=2),
+        make_component("theme|pd", 0.0, 8.0, level=3),
+        make_component("%!", 8.0, 16.0, level=3, length_in_measures=[-4, 1]),
+        make_component("cad - cnt", 16.0, 18.0, level=1),
     ]
-    alternative = [make_unit("bi? /", 0.0, 2.0), make_unit("%$var", 2.0, 4.0)]
+    alternative = [make_component("bi? /", 0.0, 2.0), make_component("%$var", 2.0, 4.0)]
     return write_tilia_json(tmp_path / "piece01.json", {"Form": form, "Form (Alternative)": alternative})
 
 
@@ -49,8 +49,8 @@ def test_columns_and_identifiers(table):
 
 def test_row_order_by_start_then_level_descending(table):
     df, _ = table
-    units = df[(df.timeline == "Form") & (df.interpretation == 0)]
-    assert list(units.label) == [
+    components = df[(df.timeline == "Form") & (df.interpretation == 0)]
+    assert list(components.label) == [
         "theme|pd",  # start 0, level 3
         "a: ant",  # start 0, level 2
         "bi",  # start 0, level 1
@@ -61,7 +61,7 @@ def test_row_order_by_start_then_level_descending(table):
         "%!",
         "cad - cnt",
     ]
-    assert list(zip(units.level, units.nth_on_level)) == [
+    assert list(zip(components.level, components.nth_on_level)) == [
         (3, 0),
         (2, 0),
         (1, 0),
@@ -75,13 +75,13 @@ def test_row_order_by_start_then_level_descending(table):
 
 
 def test_sort_is_stable():
-    first = make_unit("bi", 0.0, 1.0, level=1, comments="first")
-    second = make_unit("ci", 0.0, 1.0, level=1, comments="second")
-    assert [c["comments"] for c in sort_units([first, second])] == ["first", "second"]
-    assert [c["comments"] for c in sort_units([second, first])] == ["second", "first"]
+    first = make_component("bi", 0.0, 1.0, level=1, comments="first")
+    second = make_component("ci", 0.0, 1.0, level=1, comments="second")
+    assert [c["comments"] for c in sort_components([first, second])] == ["first", "second"]
+    assert [c["comments"] for c in sort_components([second, first])] == ["second", "first"]
 
 
-def test_unit_with_two_form_labels(table):
+def test_component_with_two_form_labels(table):
     df, _ = table
     rows = [r for r in rows_of(df) if r["label"] == "cad - cont"]
     assert [(r["level"], r["nth_on_level"], r["interpretation"], r["form_label"], r["function"]) for r in rows] == [
@@ -92,7 +92,7 @@ def test_unit_with_two_form_labels(table):
     assert rows[0]["level"] == rows[1]["level"] == 2
 
 
-def test_named_unit(table):
+def test_named_component(table):
     df, _ = table
     (row,) = [r for r in rows_of(df) if r["label"] == "a: ant"]
     assert row["name"] == "a"
@@ -156,7 +156,7 @@ def test_label_that_does_not_parse(table):
     assert error.message
 
 
-def test_two_timelines_number_units_separately(table):
+def test_two_timelines_number_components_separately(table):
     df, _ = table
     alternative = df[df.timeline == "Form (Alternative)"]
     assert list(alternative.nth_on_level) == [0, 1]
@@ -173,7 +173,7 @@ def test_tilia_values_copied_unchanged(table):
 
 def test_row_count(table):
     df, _ = table
-    assert len(df) == 12  # 11 units, one of which has two form labels
+    assert len(df) == 12  # 11 components, one of which has two form labels
     assert len(df[["timeline", "level", "nth_on_level"]].drop_duplicates()) == 11
 
 
@@ -218,7 +218,9 @@ def test_write_label_errors(tmp_path, capsys):
 
 @pytest.mark.parametrize("label", ["", "   "])
 def test_empty_label(label, tmp_path):
-    path = write_tilia_json(tmp_path / "p.json", {"Form": [make_unit("bi", 0.0, 1.0), make_unit(label, 1.0, 2.0)]})
+    path = write_tilia_json(
+        tmp_path / "p.json", {"Form": [make_component("bi", 0.0, 1.0), make_component(label, 1.0, 2.0)]}
+    )
     df, errors = form_label_table(path, corpus="c")
     assert len(df) == 2
     row = df.iloc[1].to_dict()
