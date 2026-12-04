@@ -47,15 +47,19 @@ def test_validate_no_longer_accepts_json_options(option, capsys):
     assert excinfo.value.code == 2
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["extract", "-j", "a.json", "-d", "dir"],
-        ["extract", "-d", "dir", "-o", "out.tsv", "-z", "corpus.zip"],
-    ],
-)
-def test_extract_mutually_exclusive_options(argv, capsys):
+def test_extract_mutually_exclusive_options(capsys):
     with pytest.raises(SystemExit) as excinfo:
-        build_parser().parse_args(argv)
+        build_parser().parse_args(["extract", "-j", "a.json", "-d", "dir"])
     assert excinfo.value.code == 2
     assert "not allowed with argument" in capsys.readouterr().err
+
+
+def test_extract_output_and_zip_parse_together():
+    args = build_parser().parse_args(["extract", "-d", "dir", "-z", "corpus.zip", "-o", ".csv"])
+    assert (args.zip, args.output) == ("corpus.zip", ".csv")
+
+
+@pytest.mark.parametrize("value", [".csv", ".tsv", "out/.csv"])
+def test_bare_suffix_survives_expand_path(value):
+    args = build_parser().parse_args(["extract", "-d", "dir", "-o", value])
+    assert args.output == value

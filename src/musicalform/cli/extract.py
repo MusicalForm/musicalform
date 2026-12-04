@@ -2,8 +2,18 @@
 
 Every form label of the hierarchy timelines becomes one row of the table described by the Table
 Schema ``schemas/lcma_labels.schema.yaml``. The table is written together with its resource
-descriptor (``-o``) or added to a datapackage ZIP (``-z``). frictionless validates the written
+descriptor, or added to a datapackage ZIP (``-z``). frictionless validates the written
 table or package, and the labels that do not parse are reported in a separate file.
+
+The format of the tables is the suffix ``.tsv`` or ``.csv`` of ``-o`` (see :func:`parse_output`):
+
+- no ``-o``: one TSV table per JSON file, next to the JSON file;
+- ``-o .csv`` or ``-o .tsv``: one table per JSON file in that format, next to the JSON file;
+- ``-o DIR/.csv`` or ``-o DIR/.tsv``: one table per JSON file in that format, in ``DIR``;
+- ``-o all.csv`` or ``-o all.tsv``: one table for all JSON files;
+- ``-o`` with any other path: one TSV table per JSON file, in that directory.
+
+With ``-z``, ``-o`` may only be a bare suffix, which sets the format of the ZIP member.
 
 Exit status:
     0  All files written, and both validations passed.
@@ -14,6 +24,7 @@ Exit status:
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +37,7 @@ from musicalform.datapackage import (
     MissingDependencyError,
     PackageTarget,
     PreconditionError,
+    TableFormat,
     add_table_to_package,
     errors_file_path,
     load_schema,
@@ -74,8 +86,46 @@ def _error(message: str) -> None:
     print(f"musicalform extract: error: {message}", file=sys.stderr)
 
 
-def _is_table_path(output: Optional[str | Path]) -> bool:
-    return output is not None and Path(output).suffix.lower() in (".tsv", ".csv")
+TABLE_SUFFIXES = (".tsv", ".csv")
+
+
+@dataclass(frozen=True)
+class OutputSpec:
+    """The meaning of the ``-o`` value."""
+
+    fmt: TableFormat = "tsv"
+    directory: Optional[Path] = None
+    """The directory receiving one table per JSON file. None: next to each JSON file."""
+    table_path: Optional[Path] = None
+    """The path of one table for all JSON files. None: one table per JSON file."""
+
+    @property
+    def is_bare_suffix(self) -> bool:
+        return self.directory is None and self.table_path is None
+
+
+def parse_output(output: Optional[str]) -> OutputSpec:
+    """Interpret the value of ``-o``.
+
+    - ``None``: TSV tables next to each JSON file.
+    - ``.tsv`` or ``.csv`` (the whole value): tables in that format next to each JSON file.
+    - ``DIR/.tsv`` or ``DIR/.csv``: tables in that format in ``DIR``. ``./.csv`` names the current directory.
+    - a file name with a stem and the suffix ``.tsv`` or ``.csv``: one table for all JSON files.
+    - any other path: TSV tables in that directory.
+    """
+    if output is None:
+        return OutputSpec()
+    path = Path(output)
+    name = path.name.lower()
+    if name in TABLE_SUFFIXES:
+        fmt = name[1:]
+        # os.path.dirname keeps an explicit "./" that Path would normalize away
+        if os.path.dirname(str(output).rstrip("/\\")) == "":
+            return OutputSpec(fmt)
+        return OutputSpec(fmt, directory=path.parent)
+    if path.suffix.lower() in TABLE_SUFFIXES:
+        return OutputSpec(table_format(path), table_path=path)
+    return OutputSpec(directory=path)
 
 
 def _default_corpus(json_file: Optional[str], json_dir: Optional[str]) -> str:
@@ -88,16 +138,15 @@ def _count_units(df: pd.DataFrame) -> int:
     return len(df[["piece", "timeline", "level", "nth_on_level"]].drop_duplicates())
 
 
-def _plan_outputs(pieces: list[PieceTable], output: Optional[str]) -> list[Output]:
-    """One combined table for ``-o PATH.tsv|.csv``, otherwise one table per JSON file."""
-    if _is_table_path(output):
-        output_path = Path(output)
-        return [Output(output_path, output_path.stem, list(pieces))]
+def _plan_outputs(pieces: list[PieceTable], spec: OutputSpec) -> list[Output]:
+    """One combined table for ``-o PATH.tsv|.csv``, otherwise one table per JSON file in the format ``spec.fmt``."""
+    if spec.table_path is not None:
+        return [Output(spec.table_path, spec.table_path.stem, list(pieces))]
     outputs = []
     for piece in pieces:
-        directory = Path(output) if output is not None else piece.json_path.parent
+        directory = spec.directory if spec.directory is not None else piece.json_path.parent
         stem = piece.json_path.stem
-        outputs.append(Output(directory / f"{stem}.{FACET}.tsv", stem, [piece]))
+        outputs.append(Output(directory / f"{stem}.{FACET}.{spec.fmt}", stem, [piece]))
     return outputs
 
 
@@ -175,8 +224,9 @@ def main(
     if (json_file is None) == (json_dir is None):
         _error("pass exactly one of -j/--json and -d/--directory.")
         return EXIT_UNUSABLE
-    if output is not None and zip_file is not None:
-        _error("-o/--output and -z/--zip cannot be combined.")
+    spec = parse_output(output)
+    if zip_file is not None and not spec.is_bare_suffix:
+        _error(f"-o {output}: with -z, -o takes only a suffix (.tsv or .csv).")
         return EXIT_UNUSABLE
     try:
         require_dependencies()
@@ -200,7 +250,7 @@ def main(
     target = None
     if zip_file is not None:
         try:
-            target = prepare_package_target(zip_file, FACET)
+            target = prepare_package_target(zip_file, FACET, spec.fmt)
         except PreconditionError as e:
             _error(str(e))
             return EXIT_UNUSABLE
@@ -238,4 +288,4 @@ def main(
     creator = musicalform_creator()
     if target is not None:
         return write_to_package(target, pieces, schema, creator, verbose)
-    return write_outputs(_plan_outputs(pieces, output), schema, creator, verbose)
+    return write_outputs(_plan_outputs(pieces, spec), schema, creator, verbose)

@@ -1,8 +1,8 @@
 """Frictionless descriptors for tables written by musicalform, and adding tables to datapackage ZIPs.
 
-The descriptors follow the conventions of ms3: tab-separated tables, standalone resource descriptors
-named ``<name>.resource.json``, and packages consisting of ``<name>.zip`` and
-``<name>.datapackage.json`` side by side. The functions take the table's facet name, DataFrame and
+The descriptors follow the conventions of ms3: standalone resource descriptors named
+``<name>.resource.json``, and packages consisting of ``<name>.zip`` and ``<name>.datapackage.json``
+side by side. Tables are tab-separated by default, as in ms3, and can be written comma-separated. The functions take the table's facet name, DataFrame and
 schema as arguments, so the module can serve any table.
 
 frictionless and PyYAML are optional dependencies (``pip install "musicalform[datapackage]"``) and
@@ -251,6 +251,8 @@ class PackageTarget:
     facet: str
     descriptor: Optional[dict] = None
     """The existing package descriptor, or None if ZIP and descriptor are to be created."""
+    fmt: TableFormat = "tsv"
+    """The format of the member: ``tsv`` or ``csv``."""
 
     @property
     def resource_name(self) -> str:
@@ -258,20 +260,21 @@ class PackageTarget:
 
     @property
     def member(self) -> str:
-        return f"{self.resource_name}.tsv"
+        return f"{self.resource_name}.{self.fmt}"
 
     @property
     def is_new(self) -> bool:
         return self.descriptor is None
 
 
-def prepare_package_target(zip_path: str | Path, facet: str) -> PackageTarget:
-    """Check the preconditions for adding the table ``facet`` to a datapackage ZIP.
+def prepare_package_target(zip_path: str | Path, facet: str, fmt: TableFormat = "tsv") -> PackageTarget:
+    """Check the preconditions for adding the table ``facet`` in the format ``fmt`` to a datapackage ZIP.
 
     If the ZIP does not exist, ZIP and package descriptor will be created and the package is named
     after the ZIP's stem. Otherwise the package descriptor ``<ZIP stem>.datapackage.json`` must
-    exist, and neither the ZIP member ``<package name>.<facet>.tsv`` nor a resource named
-    ``<package name>.<facet>`` may exist yet.
+    exist, the ZIP must not contain the member ``<package name>.<facet>.tsv`` or
+    ``<package name>.<facet>.csv``, and the descriptor must not contain a resource named
+    ``<package name>.<facet>``. A package can therefore hold the table in one format only.
 
     Raises:
         PreconditionError: If a precondition fails. Nothing has been written.
@@ -284,7 +287,7 @@ def prepare_package_target(zip_path: str | Path, facet: str) -> PackageTarget:
                 f"{zip_path} does not exist, but its package descriptor {descriptor_path} does. "
                 f"Creating a new package would overwrite the descriptor."
             )
-        return PackageTarget(zip_path, descriptor_path, valid_name(zip_path.stem), facet)
+        return PackageTarget(zip_path, descriptor_path, valid_name(zip_path.stem), facet, fmt=fmt)
     if not zipfile.is_zipfile(zip_path):
         raise PreconditionError(f"{zip_path} is not a ZIP file.")
     if not descriptor_path.is_file():
@@ -300,11 +303,13 @@ def prepare_package_target(zip_path: str | Path, facet: str) -> PackageTarget:
     if not isinstance(descriptor, dict) or not isinstance(descriptor.get("resources", []), list):
         raise PreconditionError(f"{descriptor_path} is not a package descriptor with a list of resources.")
     package_name = descriptor.get("name") or valid_name(zip_path.stem)
-    target = PackageTarget(zip_path, descriptor_path, package_name, facet, descriptor)
+    target = PackageTarget(zip_path, descriptor_path, package_name, facet, descriptor, fmt=fmt)
     with zipfile.ZipFile(zip_path) as zf:
-        if target.member in zf.namelist():
+        members = zf.namelist()
+    for member in (f"{target.resource_name}.{other}" for other in TABLE_FORMATS):
+        if member in members:
             raise PreconditionError(
-                f"{zip_path} already contains the member {target.member}. Replacing a member is not supported."
+                f"{zip_path} already contains the member {member}. Replacing a member is not supported."
             )
     if any(resource.get("name") == target.resource_name for resource in descriptor.get("resources", [])):
         raise PreconditionError(
@@ -320,7 +325,7 @@ def add_table_to_package(
     schema: dict,
     creator: Optional[dict] = None,
 ) -> dict:
-    """Append ``df`` as a TSV member to the ZIP and its resource to the package descriptor.
+    """Append ``df`` as a member in the format ``target.fmt`` to the ZIP and its resource to the package descriptor.
 
     The member is appended with ``ZIP_DEFLATED``, as ms3 writes its members. The resource is appended
     to the descriptor's ``resources``, and every other key and resource stays unchanged and in order.
@@ -335,11 +340,11 @@ def add_table_to_package(
         name=target.resource_name,
         path=target.zip_path.name,
         schema=schema,
-        fmt="tsv",
+        fmt=target.fmt,
         innerpath=target.member,
         creator=creator,
     )
-    data = table_to_text(df, "tsv").encode("utf-8")
+    data = table_to_text(df, target.fmt).encode("utf-8")
     target.zip_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target.zip_path, "a", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(target.member, data)

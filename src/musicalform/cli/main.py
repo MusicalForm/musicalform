@@ -75,7 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Store the form labels of TiLiA JSON exports as a Frictionless table and validate them.",
         description="Reads the hierarchy timelines of TiLiA JSON exports and writes one row per form label "
         "to a table described by the Table Schema lcma_labels. The table is written with its resource "
-        "descriptor (-o) or added to a datapackage ZIP (-z). frictionless validates the result; schema "
+        "descriptor, or added to a datapackage ZIP with -z. The suffix .tsv or .csv given to -o sets the "
+        "format of the table. frictionless validates the result; schema "
         "errors are written to '<descriptor stem>.errors', and labels that do not parse to "
         "'<stem>.lcma_labels.errors' (with -z: '<package name>.lcma_labels.errors'). Exit status: 0 if "
         "both validations pass, 1 if an errors file was "
@@ -98,24 +99,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="A directory that is searched recursively for *.json files. Files that are not TiLiA exports "
         "or have no hierarchy timeline are skipped. Two exports with the same file name are an error.",
     )
-    extract_output = extract_parser.add_mutually_exclusive_group()
-    extract_output.add_argument(
+    extract_parser.add_argument(
         "-o",
         "--output",
         type=expand_path,
-        help="Where to write the table. A path ending in .tsv or .csv receives one table for all input "
-        "files, with the descriptor PATH.resource.json. Any other path is a directory that receives "
-        "'<stem>.lcma_labels.tsv' and '<stem>.lcma_labels.resource.json' for each JSON file. "
-        "Default: these two files next to each JSON file.",
+        help="Where to write the tables, and in which format. A file name with the suffix .tsv or .csv, "
+        "such as all.tsv, receives one table for all input files, with the descriptor all.resource.json. "
+        "The bare suffix .tsv or .csv sets only the format: each JSON file receives "
+        "'<stem>.lcma_labels.tsv' or '<stem>.lcma_labels.csv' and '<stem>.lcma_labels.resource.json' "
+        "next to it. DIR/.tsv or DIR/.csv writes these files to DIR in that format. Any other path is a "
+        "directory that receives these files as .tsv. Default: .tsv tables next to each JSON file. "
+        "With -z, -o takes only a suffix (.tsv or .csv), which sets the format of the ZIP member.",
     )
-    extract_output.add_argument(
+    extract_parser.add_argument(
         "-z",
         "--zip",
         type=expand_path,
         help="Add one table for all input files to this datapackage ZIP as the member "
-        "'<package name>.lcma_labels.tsv', and its resource to the package descriptor "
-        "'<ZIP stem>.datapackage.json' next to the ZIP. If the ZIP does not exist, ZIP and descriptor "
-        "are created. An existing member or resource of that name is an error.",
+        "'<package name>.lcma_labels.tsv', or '<package name>.lcma_labels.csv' with -o .csv, and its "
+        "resource to the package descriptor '<ZIP stem>.datapackage.json' next to the ZIP. If the ZIP "
+        "does not exist, ZIP and descriptor are created. If the ZIP already holds the member in either "
+        "format, or the descriptor already holds the resource '<package name>.lcma_labels', the command "
+        "stops with an error. With -z, -o takes only a suffix (.tsv or .csv).",
     )
     extract_parser.add_argument(
         "--corpus",
