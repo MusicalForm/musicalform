@@ -129,6 +129,7 @@ def test_placeholders(table):
 def test_certainty_and_combinator(table):
     df, _ = table
     (row,) = [r for r in rows_of(df, "Form (Alternative)") if r["label"] == "bi? /"]
+    assert row["form_label"] == "bi? /"
     assert row["certainty"] == "uncertain"
     assert row["combinator"] == "/"
 
