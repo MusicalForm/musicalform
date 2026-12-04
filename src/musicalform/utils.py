@@ -195,3 +195,115 @@ def parse_expression_as_dict(exp: str) -> dict:
     json_str = parse_expression_as(exp, "jsondict")
     tree = json.loads(json_str)
     return tree
+
+
+# ---------------------------------------------------------------------------
+# Pretty-printing of reprs, formatted the way black formats a call
+# ---------------------------------------------------------------------------
+
+_CLOSERS = {"(": ")", "[": "]", "{": "}"}
+
+
+def _parse_repr(text: str) -> list:
+    """Split a repr into an item: a list of strings and groups ``(opener, items, closer)``.
+
+    The items of a group are its comma-separated parts. A trailing comma, as in ``(x,)``,
+    yields an empty last item. Quoted strings are kept whole.
+    """
+    pos = 0
+
+    def parse_items(closer):
+        nonlocal pos
+        items = [[]]
+        buffer = ""
+        while pos < len(text):
+            char = text[pos]
+            if char in "'\"":
+                end = pos + 1
+                while end < len(text) and text[end] != char:
+                    end += 2 if text[end] == "\\" else 1
+                end += 1  # include the closing quote
+                buffer += text[pos:end]
+                pos = end
+            elif char in _CLOSERS:
+                if buffer:
+                    items[-1].append(buffer)
+                    buffer = ""
+                pos += 1
+                items[-1].append((char, parse_items(_CLOSERS[char]), _CLOSERS[char]))
+            elif char == closer:
+                pos += 1
+                if buffer:
+                    items[-1].append(buffer)
+                return items
+            elif char == "," and closer is not None:
+                if buffer:
+                    items[-1].append(buffer)
+                    buffer = ""
+                items.append([])
+                pos += 1
+                while pos < len(text) and text[pos] == " ":
+                    pos += 1
+            else:
+                buffer += char
+                pos += 1
+        if closer is not None:
+            raise ValueError("unbalanced brackets")
+        if buffer:
+            items[-1].append(buffer)
+        return items
+
+    (item,) = parse_items(None)
+    return item
+
+
+def _flat_group(group: tuple) -> str:
+    opener, items, closer = group
+    parts = [_flat_item(item) for item in items]
+    if len(parts) > 1 and not parts[-1]:
+        return opener + ", ".join(parts[:-1]) + "," + closer
+    return opener + ", ".join(parts) + closer
+
+
+def _flat_item(item: list) -> str:
+    return "".join(segment if isinstance(segment, str) else _flat_group(segment) for segment in item)
+
+
+def _format_item(item: list, indent: str, suffix: str, width: int) -> str:
+    flat = _flat_item(item)
+    if len(indent) + len(flat) + len(suffix) <= width:
+        return flat
+    groups = [i for i, segment in enumerate(item) if not isinstance(segment, str)]
+    if not groups:
+        return flat
+    last = groups[-1]
+    after_last = last + 1
+    head, tail = _flat_item(item[:last]), _flat_item(item[after_last:])
+    opener, items, closer = item[last]
+    magic_trailing_comma = len(items) > 1 and not items[-1]
+    items = [i for i in items if i]
+    if not items:
+        return flat
+    inner_indent = indent + "    "
+    inner = ", ".join(_flat_item(i) for i in items)
+    if not magic_trailing_comma and len(inner_indent) + len(inner) <= width:
+        return f"{head}{opener}\n{inner_indent}{inner}\n{indent}{closer}{tail}"
+    lines = [inner_indent + _format_item(i, inner_indent, ",", width) + "," for i in items]
+    return f"{head}{opener}\n" + "\n".join(lines) + f"\n{indent}{closer}{tail}"
+
+
+def pretty_repr(obj, width: int = 120) -> str:
+    """The repr of ``obj``, with line breaks and indentation the way black formats a nested call.
+
+    A bracketed part that does not fit on its line is broken: its content goes on the next line,
+    indented by four spaces, and if it still does not fit, each of its parts gets its own line with a
+    trailing comma. The default width is the line length of the project's black configuration.
+    """
+    text = repr(obj)
+    try:
+        item = _parse_repr(text)
+    except ValueError:
+        return text
+    if _flat_item(item) != text:
+        return text
+    return _format_item(item, "", "", width)

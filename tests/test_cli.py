@@ -177,3 +177,28 @@ def test_validate_csv_without_expression_column_exits_1(tmp_path, capsys):
     cases.write_text("x\n1\n", encoding="utf-8")
     assert run(["validate", "-c", str(cases)]) == 1
     assert capsys.readouterr().err == "musicalform validate: error: CSV file must contain an 'expression' column\n"
+
+
+def test_validate_prints_label_formatted_like_black(capsys):
+    test_symbol = Path(__file__).parents[1] / "grammar" / "test_symbol"
+    assert run(["validate", "-f", str(test_symbol)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(
+        "AnnotationLabel(\n"
+        "    name=None,\n"
+        "    form_labels=[\n"
+        "        FormLabel(\n"
+        "            function=SpecificFunction(name=presentation),\n"
+        "            material=MaterialReferences(\n"
+        "                references=(\n"
+        "                    SingleReference(reference='A', operators=()),\n"
+    )
+    assert max(len(line) for line in out.splitlines()) <= 120
+    assert out.endswith("    ],\n)\n")
+
+
+def test_validate_prints_short_label_on_one_line(capsys):
+    assert run(["validate", "-e", "bi"]) == 0
+    assert capsys.readouterr().out == (
+        "AnnotationLabel(name=None, form_labels=[FormLabel(function=SpecificFunction(name=basic_idea))])\n"
+    )

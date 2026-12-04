@@ -27,6 +27,7 @@ from musicalform.utils import (
     LabelParseError,
     parse_expression,
     parse_expression_as_dict,
+    pretty_repr,
     write_parse_log,
 )
 
@@ -212,7 +213,7 @@ def _check(expression: str, source: str, log_path: Path, output_path: Optional[P
     if parsed is None:
         print(f"musicalform validate: error: {source} does not parse: {message}", file=sys.stderr)
     else:
-        pprint(parsed, sort_dicts=False)
+        print(pretty_repr(parsed))
     if output_path:
         _write_report(expression, parsed, message, output_path)
     return parsed is not None

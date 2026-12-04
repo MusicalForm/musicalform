@@ -32,7 +32,8 @@ Paths in the examples are relative to the root of the repository.
 
 ### Validating a single expression (`-e`)
 
-The parsed `AnnotationLabel` is always printed.
+The parsed `AnnotationLabel` is always printed. A label that does not fit on a line of 120 characters
+is broken into indented lines the way black formats a nested call.
 
 ```bash
 musicalform validate -e "ant"
