@@ -1,8 +1,11 @@
 """Top-level entry point for the `musicalform` command-line interface.
 
 Dispatches subcommands:
-    musicalform validate [...]   — validate LCMA form-annotation labels
+    musicalform validate [...]   — validate LCMA form-annotation labels (expressions, files, CSVs)
+    musicalform extract  [...]   — store the form labels of TiLiA JSON exports as a Frictionless table
     musicalform convert  [...]   — convert TiLiA JSON exports to per-timeline CSVs
+
+`run` returns the exit status of the subcommand (only `extract` returns a non-zero status).
 """
 
 from __future__ import annotations
@@ -39,7 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser = subparsers.add_parser(
         "validate",
         help="Validate LCMA form-annotation labels against the current grammar.",
-        description="Test expressions, files, CSVs, or JSON timeline files against the current grammar.",
+        description="Test expressions, files, or CSVs against the current grammar. To extract and validate "
+        "the labels of TiLiA JSON exports, use 'musicalform extract'.",
     )
     validate_parser.set_defaults(print_help=validate_parser.print_help)
     validate_parser.add_argument("-e", "--expression", help="A string expressing a form label.")
@@ -52,30 +56,77 @@ def build_parser() -> argparse.ArgumentParser:
         "added/updated in-place.",
     )
     validate_parser.add_argument(
-        "-j",
-        "--json",
-        type=expand_path,
-        help="A JSON file with 'timelines' as its first top-level key. Components from "
-        "HIERARCHY_TIMELINEs are extracted, validated, and saved as a report CSV.",
-    )
-    validate_parser.add_argument(
-        "-d",
-        "--directory",
-        type=expand_path,
-        help="A directory to recursively scan for JSON files with HIERARCHY_TIMELINEs.",
-    )
-    validate_parser.add_argument(
         "-o",
         "--output",
         type=expand_path,
-        help="Output path for report files. A .csv/.tsv path is used as-is; a directory "
-        "receives auto-named reports. Default for -j/-d: sibling .report.csv files.",
+        help="Output path for a one-row report of -e or -f. A .csv/.tsv path is used as-is; a directory "
+        "receives an auto-named report. Without -o, the result is only printed.",
     )
     validate_parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
-        help="Show parse trees and information about skipped files.",
+        help="Show parse trees.",
+    )
+
+    # ---- extract subcommand -------------------------------------------------
+    extract_parser = subparsers.add_parser(
+        "extract",
+        help="Store the form labels of TiLiA JSON exports as a Frictionless table and validate them.",
+        description="Reads the hierarchy timelines of TiLiA JSON exports and writes one row per form label "
+        "to a table described by the Table Schema lcma_labels. The table is written with its resource "
+        "descriptor (-o) or added to a datapackage ZIP (-z). frictionless validates the result; schema "
+        "errors are written to '<descriptor stem>.errors', and labels that do not parse to "
+        "'<resource name>.errors'. Exit status: 0 if both validations pass, 1 if an errors file was "
+        "written, 2 for a usage error, unusable input or a failed precondition (nothing is written), "
+        "3 if the table was appended to the ZIP but the package descriptor could not be written. "
+        "Requires the optional dependencies: pip install \"musicalform[datapackage]\".",
+    )
+    extract_parser.set_defaults(print_help=extract_parser.print_help)
+    extract_input = extract_parser.add_mutually_exclusive_group()
+    extract_input.add_argument(
+        "-j",
+        "--json",
+        type=expand_path,
+        help="One TiLiA JSON export. All of its hierarchy timelines are included.",
+    )
+    extract_input.add_argument(
+        "-d",
+        "--directory",
+        type=expand_path,
+        help="A directory that is searched recursively for *.json files. Files that are not TiLiA exports "
+        "or have no hierarchy timeline are skipped. Two exports with the same file name are an error.",
+    )
+    extract_output = extract_parser.add_mutually_exclusive_group()
+    extract_output.add_argument(
+        "-o",
+        "--output",
+        type=expand_path,
+        help="Where to write the table. A path ending in .tsv or .csv receives one table for all input "
+        "files, with the descriptor PATH.resource.json. Any other path is a directory that receives "
+        "'<stem>.lcma_labels.tsv' and '<stem>.lcma_labels.resource.json' for each JSON file. "
+        "Default: these two files next to each JSON file.",
+    )
+    extract_output.add_argument(
+        "-z",
+        "--zip",
+        type=expand_path,
+        help="Add one table for all input files to this datapackage ZIP as the member "
+        "'<package name>.lcma_labels.tsv', and its resource to the package descriptor "
+        "'<ZIP stem>.datapackage.json' next to the ZIP. If the ZIP does not exist, ZIP and descriptor "
+        "are created. An existing member or resource of that name is an error.",
+    )
+    extract_parser.add_argument(
+        "--corpus",
+        metavar="NAME",
+        help="Value of the 'corpus' column. Default: the package name with -z, otherwise the name of "
+        "the -d directory or of the folder containing the -j file.",
+    )
+    extract_parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Report skipped files and print each label error to the console as well.",
     )
 
     # ---- convert subcommand -------------------------------------------------
@@ -120,33 +171,45 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run(argv: list[str] | None = None):
+def run(argv: list[str] | None = None) -> int:
     parser = build_parser()
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         parser.print_help()
-        return
+        return 0
     args = parser.parse_args(argv)
 
     if args.subcommand == "validate":
-        if all(arg is None for arg in (args.expression, args.file, args.csv, args.json, args.directory)):
+        if all(arg is None for arg in (args.expression, args.file, args.csv)):
             args.print_help()
-            return
+            return 0
         from musicalform.cli.validate import main as validate_main
 
         validate_main(
             expression=args.expression,
             txt_file=args.file,
             csv_file=args.csv,
+            output=args.output,
+            verbose=args.verbose,
+        )
+    elif args.subcommand == "extract":
+        if args.json is None and args.directory is None:
+            args.print_help()
+            return 0
+        from musicalform.cli.extract import main as extract_main
+
+        return extract_main(
             json_file=args.json,
             json_dir=args.directory,
             output=args.output,
+            zip_file=args.zip,
+            corpus=args.corpus,
             verbose=args.verbose,
         )
     elif args.subcommand == "convert":
         if args.json is None and args.directory is None:
             args.print_help()
-            return
+            return 0
         from musicalform.cli.convert import main as convert_main
 
         convert_main(
@@ -156,7 +219,8 @@ def run(argv: list[str] | None = None):
             all_columns=args.all_columns,
             verbose=args.verbose,
         )
+    return 0
 
 
 if __name__ == "__main__":
-    run()
+    sys.exit(run())
