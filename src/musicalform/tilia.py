@@ -105,17 +105,17 @@ def kind_to_short(kind: str) -> str:
     return kind.lower().split("_")[0]
 
 
-def iter_timeline_components(
+def iter_timelines(
     json_path: str | Path,
     *,
     kinds: Optional[Iterable[str]] = None,
-) -> Iterator[tuple[dict, dict, pd.DataFrame]]:
-    """Yield `(timeline_props, media_metadata, components_df)` for every timeline
+) -> Iterator[tuple[dict, dict, list[dict]]]:
+    """Yield `(timeline_props, media_metadata, components)` for every timeline
     in `json_path` whose `kind` is in `kinds` (all kinds if `kinds is None`).
 
-    `components_df` is `pd.json_normalize`'d component records; `timeline_props`
-    is the timeline dict without its `components` field. Timelines with no
-    components are skipped.
+    `components` is the timeline's list of component dicts as stored in the JSON;
+    `timeline_props` is the timeline dict without its `components` field. Timelines
+    with no components are skipped. A file that is not a TiLiA export yields nothing.
     """
     json_path = Path(json_path)
     with open(json_path, "r", encoding="utf-8") as f:
@@ -135,9 +135,24 @@ def iter_timeline_components(
         components = tl.get("components", []) or []
         if not components:
             continue
-        df = pd.json_normalize(components)
         tl_props = {k: v for k, v in tl.items() if k != "components"}
-        yield tl_props, media_metadata, df
+        yield tl_props, media_metadata, components
+
+
+def iter_timeline_components(
+    json_path: str | Path,
+    *,
+    kinds: Optional[Iterable[str]] = None,
+) -> Iterator[tuple[dict, dict, pd.DataFrame]]:
+    """Yield `(timeline_props, media_metadata, components_df)` for every timeline
+    in `json_path` whose `kind` is in `kinds` (all kinds if `kinds is None`).
+
+    `components_df` is `pd.json_normalize`'d component records; `timeline_props`
+    is the timeline dict without its `components` field. Timelines with no
+    components are skipped.
+    """
+    for tl_props, media_metadata, components in iter_timelines(json_path, kinds=kinds):
+        yield tl_props, media_metadata, pd.json_normalize(components)
 
 
 def _prepare_import_df(
