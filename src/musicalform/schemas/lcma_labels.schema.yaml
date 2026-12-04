@@ -1,136 +1,145 @@
 # Frictionless Table Schema for the form label table written by `musicalform extract`.
-# One row per form label: a hierarchy unit whose label joins several form labels with "-" yields
+# One row per interpretation: a hierarchy unit whose label joins several form labels with "-" yields
 # one row for each of them, and its unit columns are repeated on each row. A unit whose label does
-# not parse yields a single row (position 0) with the label columns after `label` left empty.
+# not parse yields a single row (interpretation 0) with the label columns after `label` left empty.
+# Row order: by piece and timeline, then by start time; units with the same start time from the
+# highest level down, so that a unit precedes the units it contains; the rows of one unit in the
+# order of `interpretation`.
 facet: lcma_labels
 primaryKey:
   - corpus
   - piece
   - timeline
-  - unit
-  - position
+  - level
+  - nth_on_level
+  - interpretation
 fields:
-  # --- identification -------------------------------------------------------------------------
+  # --- identification: only a tuple of these values identifies a row uniquely --------------------
   - name: corpus
     type: string
     title: Corpus
-    description: ""
+    description: "The folder name reflecting the corpus that the piece has been attributed to."
     constraints:
       required: true
   - name: piece
     type: string
     title: Piece identifier
-    description: ""
+    description: "The file name (without file extensions) of the annotated piece."
     constraints:
       required: true
   - name: timeline
     type: string
     title: Timeline
-    description: ""
+    description: "The name of the timeline containing the label."
     constraints:
       required: true
-  - name: unit
-    type: integer
-    title: Unit index
-    description: ""
-    constraints:
-      required: true
-      minimum: 0
-  - name: position
-    type: integer
-    title: Position in label
-    description: ""
-    constraints:
-      required: true
-      minimum: 0
-  # --- the hierarchy unit, as exported by TiLiA -----------------------------------------------
   - name: level
     type: integer
     title: Hierarchy level
-    description: ""
+    description: "The level of the hierarchy unit within its timeline. Level 1 is the bottom level, which holds the smallest units. The highest number is the top level, the root of the hierarchy, whose unit contains all others."
     constraints:
+      required: true
       minimum: 1
+  - name: nth_on_level
+    type: integer
+    title: Unit number on its level
+    description: "The 0-based number of the unit among all units of the same level in the same timeline, counted in order of start time. Together with `timeline` and `level`, it identifies a unit within a piece. musicalform assigns this number because TiLiA's JSON exports contain no unit identifiers. The number of a unit changes when a unit is added or removed before it on the same level."
+    constraints:
+      required: true
+      minimum: 0
+  - name: interpretation
+    type: integer
+    title: Interpretation number
+    description: "The 0-based number of the form label within the unit's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the unit and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0."
+    constraints:
+      required: true
+      minimum: 0
+  - name: component_id
+    type: string
+    title: TiLiA component ID
+    description: "The identifier that TiLiA gives the hierarchy unit. It is empty for now because TiLiA's JSON exports do not contain it."
+  # --- the hierarchy unit, as exported by TiLiA -----------------------------------------------
   - name: start
     type: number
     title: Start (seconds)
-    description: ""
+    description: "The time in the recording, in seconds, at which the unit starts."
   - name: end
     type: number
     title: End (seconds)
-    description: ""
+    description: "The time in the recording, in seconds, at which the unit ends."
   - name: pre_start
     type: number
     title: Pre-start (seconds)
-    description: ""
+    description: "The time in seconds at which the unit's extension to the left begins, for example an upbeat. It equals `start` if the unit has no such extension."
   - name: post_end
     type: number
     title: Post-end (seconds)
-    description: ""
+    description: "The time in seconds at which the unit's extension to the right ends. It equals `end` if the unit has no such extension."
   - name: length
     type: number
     title: Length (seconds)
-    description: ""
+    description: "The duration of the unit in seconds, that is, `end` minus `start`."
   - name: start_measure
     type: integer
     title: Start measure
-    description: ""
+    description: "The number of the measure that contains the time `start`. TiLiA takes it from the timeline's beat timeline. Repeated passages repeat their measure numbers."
   - name: start_beat
     type: integer
     title: Start beat
-    description: ""
+    description: "The beat within `start_measure` at the time `start`, counted from 1."
   - name: end_measure
     type: integer
     title: End measure
-    description: ""
+    description: "The number of the measure that contains the time `end`. A unit that ends on a downbeat therefore has the following measure here. For a unit that ends at a repeat sign, TiLiA gives the measure at which the repetition begins, which is wrong."
   - name: end_beat
     type: integer
     title: End beat
-    description: ""
+    description: "The beat within `end_measure` at the time `end`, counted from 1."
   - name: length_in_measures
     type: string
     title: Length in measures and beats
-    description: ""
+    description: "The length of the unit as `[measures, beats]`, computed by TiLiA from the beat timeline. For example, `[3, 1]` means three measures and one beat. Units that end at a repeat sign have wrong values, which are negative for some of them and are then reported as schema errors."
     constraints:
       pattern: '^\[\d+, \d+\]$'
   - name: comments
     type: string
     title: Comments
-    description: ""
+    description: "The comment that the annotator attached to the unit in TiLiA."
   # --- the label ------------------------------------------------------------------------------
   - name: label
     type: string
     title: Unit label
-    description: ""
+    description: "The unit's label exactly as the annotator wrote it in TiLiA. It is repeated on each row of the unit."
     constraints:
       required: true
   - name: name
     type: string
     title: Unit name
-    description: ""
+    description: "The name before the colon at the start of the label, for example `a` in `a: ant`. It is empty if the label has no name, and it is repeated on each row of the unit."
   - name: form_label
     type: string
     title: Form label
-    description: ""
+    description: "The form label of this interpretation, as musicalform writes it. For example, the label `y: frag/cad` has the form label `frag / cad`."
   - name: placeholder
     type: string
     title: Placeholder
-    description: ""
+    description: "`%` if the form label is a placeholder, that is, a label starting with `%` such as `%!` or `%$var`. It is empty for all other form labels."
   - name: function
     type: string
     title: Formal function
-    description: ""
+    description: "The formal function of the form label, for example `cad` or `theme`. A form label that fuses two functions gives both, separated by a slash, as in `frag / cad`. It is empty for placeholders."
   - name: type
     type: string
     title: Formal type
-    description: ""
+    description: "The formal type that follows `|` in the form label, for example `pd` in `theme|pd`. It is empty if the form label has none."
   - name: material
     type: string
     title: Material references
-    description: ""
+    description: "The material references of the form label, for example `A` in `ant|pd [A]`. It is empty if the form label has none."
   - name: certainty
     type: string
     title: Certainty
-    description: ""
+    description: "`uncertain` if the form label is marked with `?`, otherwise `default`. It is empty for placeholders."
     constraints:
       enum:
         - default
@@ -138,7 +147,7 @@ fields:
   - name: combinator
     type: string
     title: Combinator
-    description: ""
+    description: "The sign at the end of the form label that links it to the following label: `/` for a fusion with it, `>` for a transformation into it. It is empty if the form label ends without one."
     constraints:
       enum:
         - /

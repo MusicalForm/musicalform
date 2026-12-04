@@ -36,8 +36,15 @@ def test_table_columns_equal_schema_fields(tmp_path):
     assert list(df.columns) == field_names
 
 
-def test_schema_descriptions_left_empty():
-    assert all(field["description"] == "" for field in load_schema(FACET)["fields"])
+def test_schema_fields_have_descriptions():
+    assert all(field["description"].strip() for field in load_schema(FACET)["fields"])
+
+
+def test_schema_primary_key_is_the_level_address():
+    schema = load_schema(FACET)
+    assert schema["primaryKey"] == ["corpus", "piece", "timeline", "level", "nth_on_level", "interpretation"]
+    required = {field["name"] for field in schema["fields"] if field.get("constraints", {}).get("required")}
+    assert set(schema["primaryKey"]) <= required
 
 
 @pytest.mark.parametrize(

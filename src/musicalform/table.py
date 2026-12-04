@@ -1,10 +1,14 @@
 """The form label table: one row per form label of the hierarchy units in TiLiA JSON exports.
 
-A hierarchy unit whose label joins several form labels with ``-`` yields one row per form label,
-and the unit's columns are repeated on each row. A unit whose label does not parse yields a
-single row with ``position`` 0 and empty label columns after ``label``; its parser message is
-collected as a :class:`LabelError`. The columns are those of the Table Schema
+A hierarchy unit whose label joins several form labels with ``-`` yields one row per form label
+(one per interpretation), and the unit's columns are repeated on each row. A unit whose label does
+not parse yields a single row with ``interpretation`` 0 and empty label columns after ``label``; its
+parser message is collected as a :class:`LabelError`. The columns are those of the Table Schema
 ``schemas/<FACET>.schema.yaml``.
+
+A unit is addressed by ``(timeline, level, nth_on_level)``: ``nth_on_level`` counts the units of
+one level of one timeline from 0 in order of start time. The rows of a timeline are ordered by
+start time, and units with the same start time from the highest level down (:func:`sort_units`).
 """
 
 from __future__ import annotations
@@ -24,7 +28,6 @@ FACET = "lcma_labels"
 """Name of the table. It names the schema file, the resources, and the files written by ``extract``."""
 
 TILIA_COLUMNS = (
-    "level",
     "start",
     "end",
     "pre_start",
@@ -51,7 +54,11 @@ LABEL_COLUMNS = (
 )
 """Columns derived from the parsed label. They stay empty for a label that does not parse."""
 
-COLUMNS = ("corpus", "piece", "timeline", "unit", "position") + TILIA_COLUMNS + ("label",) + LABEL_COLUMNS
+ID_COLUMNS = ("corpus", "piece", "timeline", "level", "nth_on_level", "interpretation", "component_id")
+"""Identification columns. All but ``component_id`` form the primary key; ``component_id`` stays empty
+until TiLiA's JSON exports contain the components' identifiers."""
+
+COLUMNS = ID_COLUMNS + TILIA_COLUMNS + ("label",) + LABEL_COLUMNS
 """All columns of the table, in the order of the fields in the Table Schema."""
 
 HIERARCHY_KINDS = ["HIERARCHY_TIMELINE"]
@@ -63,14 +70,16 @@ class LabelError:
 
     piece: str
     timeline: str
-    unit: int
+    level: object
+    nth_on_level: int
     label: str
     message: str
 
     def format(self) -> str:
         """Entry of the label errors file: identification line, then the indented parser message."""
         message = "\n".join(f"    {line}" for line in self.message.splitlines() or [""])
-        return f"{self.piece}\t{self.timeline}\tunit {self.unit}\t{self.label}\n{message}"
+        address = f"level {self.level}, nth_on_level {self.nth_on_level}"
+        return f"{self.piece}\t{self.timeline}\t{address}\t{self.label}\n{message}"
 
 
 def load_hierarchy_timelines(json_path: str | Path) -> list[tuple[dict, list[dict]]]:
@@ -100,9 +109,22 @@ def _unit_sort_key(component: dict) -> tuple[float, float]:
 def sort_units(components: list[dict]) -> list[dict]:
     """Sort hierarchy units by ``start``, and units with the same ``start`` by ``level``, highest first.
 
-    The sort is stable. The position of a unit in the returned list is its ``unit`` number.
+    A unit therefore comes before the units it contains. The sort is stable. It uses seconds because
+    a repeated passage plays the same measures a second time.
     """
     return sorted(components, key=_unit_sort_key)
+
+
+def number_units_on_level(components: list[dict]) -> list[int]:
+    """``nth_on_level`` for each of the sorted ``components``: the number of components of the same
+    ``level`` that precede it."""
+    counts: dict = {}
+    numbers = []
+    for component in components:
+        level = component.get("level")
+        numbers.append(counts.get(level, 0))
+        counts[level] = numbers[-1] + 1
+    return numbers
 
 
 def _cell(value) -> object:
@@ -146,30 +168,33 @@ def timeline_rows(
     rows: list[dict] = []
     errors: list[LabelError] = []
     empty_label_columns = {column: "" for column in LABEL_COLUMNS}
-    for unit, component in enumerate(sort_units(components)):
+    sorted_components = sort_units(components)
+    for nth_on_level, component in zip(number_units_on_level(sorted_components), sorted_components):
         label = _cell(component.get("label"))
-        unit_columns = {"corpus": corpus, "piece": piece, "timeline": timeline, "unit": unit}
+        level = _cell(component.get("level"))
+        address = {"piece": piece, "timeline": timeline, "level": level, "nth_on_level": nth_on_level}
+        unit_columns = {"corpus": corpus, **address, "component_id": ""}
         unit_columns.update({column: _cell(component.get(column)) for column in TILIA_COLUMNS})
         unit_columns["label"] = label
         if not str(label).strip():
             # The parser reads an empty string as a file name, so empty labels are not passed to it.
-            errors.append(
-                LabelError(piece=piece, timeline=timeline, unit=unit, label=str(label), message="empty label")
-            )
-            rows.append({**unit_columns, "position": 0, **empty_label_columns})
+            errors.append(LabelError(**address, label=str(label), message="empty label"))
+            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns})
             continue
         try:
             annotation = AnnotationLabel.from_string(str(label))
         except Exception as e:
-            errors.append(LabelError(piece=piece, timeline=timeline, unit=unit, label=str(label), message=str(e)))
-            rows.append({**unit_columns, "position": 0, **empty_label_columns})
+            errors.append(LabelError(**address, label=str(label), message=str(e)))
+            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns})
             continue
         name = annotation.name or ""
         if not annotation.form_labels:
-            rows.append({**unit_columns, "position": 0, **empty_label_columns, "name": name})
+            rows.append({**unit_columns, "interpretation": 0, **empty_label_columns, "name": name})
             continue
-        for position, form_label in enumerate(annotation.form_labels):
-            rows.append({**unit_columns, "position": position, "name": name, **form_label_columns(form_label)})
+        for interpretation, form_label in enumerate(annotation.form_labels):
+            rows.append(
+                {**unit_columns, "interpretation": interpretation, "name": name, **form_label_columns(form_label)}
+            )
     return rows, errors
 
 

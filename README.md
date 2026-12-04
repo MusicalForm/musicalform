@@ -73,6 +73,17 @@ so two exports with the same file name under one directory are an error. The `co
 the value of `--corpus`, or else the package name with `-z`, or else the name of the `-d` directory
 or of the folder that contains the `-j` file.
 
+The table has one row per form label. A label that joins several form labels with `-`, such as
+`cad - cont`, gives one row for each of them, numbered from 0 in the column `interpretation`. Because
+TiLiA's JSON exports contain no unit identifiers, a unit is addressed by `timeline`, `level` and
+`nth_on_level`. Level 1 is the bottom level of the hierarchy. `nth_on_level` counts the units of
+one level of one timeline from 0 in order of start time. The primary key is `corpus`, `piece`,
+`timeline`, `level`, `nth_on_level` and `interpretation`. The column `component_id` is reserved for
+TiLiA's unit identifiers and stays empty for now. Within a timeline, the rows are ordered by start
+time in seconds, and units with the same start time from the highest level down, so that a unit
+comes before the units it contains. The column descriptions are in
+`src/musicalform/schemas/lcma_labels.schema.yaml`.
+
 Output files:
 
 - Without `-o`, each export gets `<stem>.lcma_labels.tsv` and `<stem>.lcma_labels.resource.json`
@@ -95,7 +106,7 @@ no errors of its kind.
   the validation, `frictionless validate <descriptor>`.
 - **Label errors** (`<stem>.lcma_labels.errors`, where `<stem>` is the JSON file's stem in per-file
   output and the stem of PATH with `-o PATH.tsv`; with `-z`, `<package name>.lcma_labels.errors`):
-  one entry per hierarchy unit whose label does not parse, with piece, timeline, unit number, label,
+  one entry per hierarchy unit whose label does not parse, with piece, timeline, level, nth_on_level, label,
   and the parser message. Such a unit has a single row in the table, with empty label columns after
   `label`.
 

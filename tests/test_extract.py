@@ -165,7 +165,7 @@ def test_label_errors_file_and_removal(tmp_path, capsys):
     assert "cad - cnt" in capsys.readouterr().out
     label_errors = tmp_path / "out" / "all.lcma_labels.errors"
     lines = label_errors.read_text(encoding="utf-8").splitlines()
-    assert lines[1] == "piece1\tForm\tunit 3\tcad - cnt"
+    assert lines[1] == "piece1\tForm\tlevel 1, nth_on_level 2\tcad - cnt"
     assert lines[2].startswith("    ")
     assert not (tmp_path / "out" / "all.resource.errors").exists()
     assert len(read_table(table)) == 5

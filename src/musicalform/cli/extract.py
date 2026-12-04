@@ -85,7 +85,7 @@ def _default_corpus(json_file: Optional[str], json_dir: Optional[str]) -> str:
 
 
 def _count_units(df: pd.DataFrame) -> int:
-    return len(df[["piece", "timeline", "unit"]].drop_duplicates())
+    return len(df[["piece", "timeline", "level", "nth_on_level"]].drop_duplicates())
 
 
 def _plan_outputs(pieces: list[PieceTable], output: Optional[str]) -> list[Output]:

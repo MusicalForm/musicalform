@@ -43,12 +43,13 @@ def test_columns_and_identifiers(table):
     assert set(df.corpus) == {"corpus"}
     assert set(df.piece) == {"piece01"}
     assert list(df.timeline.unique()) == ["Form", "Form (Alternative)"]
+    assert set(df.component_id) == {""}
     assert not df.isna().any().any()
 
 
-def test_unit_order_by_start_then_level_descending(table):
+def test_row_order_by_start_then_level_descending(table):
     df, _ = table
-    units = df[(df.timeline == "Form") & (df.position == 0)]
+    units = df[(df.timeline == "Form") & (df.interpretation == 0)]
     assert list(units.label) == [
         "theme|pd",  # start 0, level 3
         "a: ant",  # start 0, level 2
@@ -60,7 +61,17 @@ def test_unit_order_by_start_then_level_descending(table):
         "%!",
         "cad - cnt",
     ]
-    assert list(units.unit) == list(range(9))
+    assert list(zip(units.level, units.nth_on_level)) == [
+        (3, 0),
+        (2, 0),
+        (1, 0),
+        (1, 1),
+        (2, 1),
+        (2, 2),
+        (1, 2),
+        (3, 1),
+        (1, 3),
+    ]
 
 
 def test_sort_is_stable():
@@ -73,9 +84,9 @@ def test_sort_is_stable():
 def test_unit_with_two_form_labels(table):
     df, _ = table
     rows = [r for r in rows_of(df) if r["label"] == "cad - cont"]
-    assert [(r["unit"], r["position"], r["form_label"], r["function"]) for r in rows] == [
-        (5, 0, "cad", "cad"),
-        (5, 1, "cont", "cont"),
+    assert [(r["level"], r["nth_on_level"], r["interpretation"], r["form_label"], r["function"]) for r in rows] == [
+        (2, 2, 0, "cad", "cad"),
+        (2, 2, 1, "cont", "cont"),
     ]
     assert rows[0]["start"] == rows[1]["start"] == 6.0
     assert rows[0]["level"] == rows[1]["level"] == 2
@@ -127,21 +138,27 @@ def test_label_that_does_not_parse(table):
     rows = [r for r in rows_of(df) if r["label"] == "cad - cnt"]
     assert len(rows) == 1
     (row,) = rows
-    assert row["position"] == 0
-    assert row["unit"] == 8
+    assert row["interpretation"] == 0
+    assert row["nth_on_level"] == 3
     assert row["start"] == 16.0 and row["level"] == 1
     label_columns = COLUMNS[COLUMNS.index("label") + 1 :]  # noqa: E203
     assert all(row[column] == "" for column in label_columns)
     assert len(errors) == 1
     error = errors[0]
-    assert (error.piece, error.timeline, error.unit, error.label) == ("piece01", "Form", 8, "cad - cnt")
+    assert (error.piece, error.timeline, error.level, error.nth_on_level, error.label) == (
+        "piece01",
+        "Form",
+        1,
+        3,
+        "cad - cnt",
+    )
     assert error.message
 
 
 def test_two_timelines_number_units_separately(table):
     df, _ = table
     alternative = df[df.timeline == "Form (Alternative)"]
-    assert list(alternative.unit) == [0, 1]
+    assert list(alternative.nth_on_level) == [0, 1]
 
 
 def test_tilia_values_copied_unchanged(table):
@@ -156,7 +173,7 @@ def test_tilia_values_copied_unchanged(table):
 def test_row_count(table):
     df, _ = table
     assert len(df) == 12  # 11 units, one of which has two form labels
-    assert len(df[["timeline", "unit"]].drop_duplicates()) == 11
+    assert len(df[["timeline", "level", "nth_on_level"]].drop_duplicates()) == 11
 
 
 @pytest.mark.parametrize(
@@ -181,15 +198,19 @@ def test_no_table_for_invalid_json(tmp_path):
 
 def test_write_label_errors(tmp_path, capsys):
     errors_file = tmp_path / "x.lcma_labels.errors"
-    errors = [LabelError("D790ländler07", "Form", 7, "cad - cnt", "first line\nsecond line")]
+    errors = [LabelError("D790ländler07", "Form", 1, 7, "cad - cnt", "first line\nsecond line")]
     assert write_label_errors(errors, errors_file, verbose=True)
     lines = errors_file.read_text(encoding="utf-8").splitlines()
     assert lines[0] == (
         f"Labels that do not parse under the musicalform grammar (musicalform {__version__}). "
         'To reproduce a single error: musicalform validate -e "<label>"'
     )
-    assert lines[1:] == ["D790ländler07\tForm\tunit 7\tcad - cnt", "    first line", "    second line"]
-    assert "unit 7" in capsys.readouterr().out
+    assert lines[1:] == [
+        "D790ländler07\tForm\tlevel 1, nth_on_level 7\tcad - cnt",
+        "    first line",
+        "    second line",
+    ]
+    assert "level 1, nth_on_level 7" in capsys.readouterr().out
     assert not write_label_errors([], errors_file)
     assert not errors_file.exists()
 
@@ -200,6 +221,6 @@ def test_empty_label(label, tmp_path):
     df, errors = form_label_table(path, corpus="c")
     assert len(df) == 2
     row = df.iloc[1].to_dict()
-    assert (row["unit"], row["position"], row["label"]) == (1, 0, label)
+    assert (row["level"], row["nth_on_level"], row["interpretation"], row["label"]) == (1, 1, 0, label)
     assert all(row[column] == "" for column in ("name", "form_label", "function", "certainty"))
-    assert errors == [LabelError("p", "Form", 1, label, "empty label")]
+    assert errors == [LabelError("p", "Form", 1, 1, label, "empty label")]
