@@ -151,6 +151,13 @@ def timeline_rows(
         unit_columns = {"corpus": corpus, "piece": piece, "timeline": timeline, "unit": unit}
         unit_columns.update({column: _cell(component.get(column)) for column in TILIA_COLUMNS})
         unit_columns["label"] = label
+        if not str(label).strip():
+            # The parser reads an empty string as a file name, so empty labels are not passed to it.
+            errors.append(
+                LabelError(piece=piece, timeline=timeline, unit=unit, label=str(label), message="empty label")
+            )
+            rows.append({**unit_columns, "position": 0, **empty_label_columns})
+            continue
         try:
             annotation = AnnotationLabel.from_string(str(label))
         except Exception as e:

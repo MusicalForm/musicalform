@@ -192,3 +192,14 @@ def test_write_label_errors(tmp_path, capsys):
     assert "unit 7" in capsys.readouterr().out
     assert not write_label_errors([], errors_file)
     assert not errors_file.exists()
+
+
+@pytest.mark.parametrize("label", ["", "   "])
+def test_empty_label(label, tmp_path):
+    path = write_tilia_json(tmp_path / "p.json", {"Form": [make_unit("bi", 0.0, 1.0), make_unit(label, 1.0, 2.0)]})
+    df, errors = form_label_table(path, corpus="c")
+    assert len(df) == 2
+    row = df.iloc[1].to_dict()
+    assert (row["unit"], row["position"], row["label"]) == (1, 0, label)
+    assert all(row[column] == "" for column in ("name", "form_label", "function", "certainty"))
+    assert errors == [LabelError("p", "Form", 1, label, "empty label")]
