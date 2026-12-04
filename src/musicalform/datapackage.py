@@ -2,8 +2,9 @@
 
 The descriptors follow the conventions of ms3: standalone resource descriptors named
 ``<name>.resource.json``, and packages consisting of ``<name>.zip`` and ``<name>.datapackage.json``
-side by side. Tables are tab-separated by default, as in ms3, and can be written comma-separated. The functions take the table's facet name, DataFrame and
-schema as arguments, so the module can serve any table.
+side by side. Tables are tab-separated by default, as in ms3, and can be written comma-separated.
+The functions take the table's facet name, DataFrame and schema as arguments, so the module can
+serve any table.
 
 frictionless and PyYAML are optional dependencies (``pip install "musicalform[datapackage]"``) and
 are imported only by the functions that use them.
