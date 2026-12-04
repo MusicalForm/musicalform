@@ -40,7 +40,6 @@ from musicalform import (  # noqa: F401 — re-exported for backwards compatibil
 # The parsing pipeline comes from musicalform.cli.validate and musicalform.utils.
 from musicalform.cli.validate import (  # noqa: F401 — re-exported for backwards compatibility
     _resolve_single_output,
-    _validate_and_report,
     main,
     parse_args,
     parse_csv_file,

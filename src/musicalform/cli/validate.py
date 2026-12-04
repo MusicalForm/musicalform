@@ -23,7 +23,12 @@ from musicalform.cli.main import expand_path
 
 # All domain objects come from the musicalform library.
 from musicalform.core import AnnotationLabel
-from musicalform.utils import parse_expression, parse_expression_as_dict
+from musicalform.utils import (
+    LabelParseError,
+    parse_expression,
+    parse_expression_as_dict,
+    write_parse_log,
+)
 
 VERBOSE = False
 
@@ -100,18 +105,20 @@ def parse_csv_file(csv_file: str):
     else:
         df["output"] = df["output"].astype(str)
 
-    for idx, row in df.iterrows():
+    log_dir = parse_log_dir(csv_file)
+    for old_log in log_dir.glob("line*.html"):
+        old_log.unlink()
+    # line: the line number in the CSV file, counting the header as line 1
+    for line, (idx, row) in enumerate(df.iterrows(), start=2):
         expression = row["expression"]
-        try:
-            parsed_result = parse_expression_as_objects(expression)
-            df.at[idx, "passing"] = True
-            df.at[idx, "output"] = str(parsed_result)
-        except Exception as e:
-            df.at[idx, "passing"] = False
-            df.at[idx, "output"] = str(e)
+        parsed_result, message = _try_parse(expression, log_dir / f"line{line}.html")
+        df.at[idx, "passing"] = parsed_result is not None
+        df.at[idx, "output"] = str(parsed_result) if parsed_result is not None else message
+    if log_dir.is_dir() and not any(log_dir.iterdir()):
+        log_dir.rmdir()
 
     df.to_csv(csv_file, index=False, lineterminator="\n")
-    passing = df.passing.sum()
+    passing = int(df.passing.astype(bool).sum())
     failing = len(df) - passing
     print(f"Processed {len(df)} expressions: {passing} passed, {failing} failed. Results saved to {csv_file}")
 
@@ -121,6 +128,42 @@ def parse_csv_file(csv_file: str):
 # ---------------------------------------------------------------------------
 
 DEFAULT_REPORT_NAME = "lcma_validation_report.csv"
+EXPRESSION_LOG_NAME = "expression.parse_log.html"
+
+
+def parse_log_path(txt_file: Optional[str | Path] = None) -> Path:
+    """The HTML parsing history for -f (next to the file) or for -e (in the current directory)."""
+    if txt_file is None:
+        return Path(EXPRESSION_LOG_NAME)
+    txt_file = Path(txt_file)
+    return txt_file.with_name(txt_file.stem + ".parse_log.html")
+
+
+def parse_log_dir(csv_file: str | Path) -> Path:
+    """The directory next to the CSV file of -c that receives one HTML parsing history per failing row."""
+    csv_file = Path(csv_file)
+    return csv_file.with_name(csv_file.stem + ".parse_logs")
+
+
+def _try_parse(expression: str, log_path: Path) -> tuple[Optional[AnnotationLabel], Optional[str]]:
+    """Parse an expression into an AnnotationLabel.
+
+    If the grammar rejects the expression, the HTML parsing history is written to ``log_path`` and
+    the message names it. If the expression parses, an existing file at ``log_path`` is removed.
+
+    Returns:
+        The label and None, or None and the error message.
+    """
+    try:
+        parsed = parse_expression_as_objects(expression)
+    except LabelParseError as e:
+        write_parse_log(expression, log_path)
+        return None, f"{str(e).removesuffix('.')}. Parsing history: {log_path}"
+    except Exception as e:
+        # The grammar accepted the expression, but building the label objects failed.
+        return None, f"{type(e).__name__}: {e}"
+    log_path.unlink(missing_ok=True)
+    return parsed, None
 
 
 def _resolve_single_output(
@@ -146,19 +189,15 @@ def _separator(path: Path) -> str:
     return "\t" if path.suffix.lower() == ".tsv" else ","
 
 
-def _validate_and_report(
+def _write_report(
     expression: str,
+    parsed: Optional[AnnotationLabel],
+    message: Optional[str],
     output_path: Path,
 ) -> None:
-    """Validate a single expression and write a one-row report, tab-separated for .tsv and comma-separated otherwise."""
-    try:
-        parsed_result = parse_expression_as_objects(expression)
-        passing = True
-        result_str = str(parsed_result)
-    except Exception as e:
-        passing = False
-        result_str = str(e)
-
+    """Write a one-row report, tab-separated for .tsv and comma-separated otherwise."""
+    passing = parsed is not None
+    result_str = str(parsed) if passing else message
     df = pd.DataFrame([{"passing": passing, "expression": expression, "output": result_str}])
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(output_path, sep=_separator(output_path), index=False, lineterminator="\n")
@@ -166,15 +205,17 @@ def _validate_and_report(
     print(f"Expression {status}. Report saved to {output_path}")
 
 
-def _parse_and_print(expression: str, source: str) -> bool:
-    """Print the parsed label, or an error message if the expression does not parse. Returns whether it parses."""
-    try:
-        parsed = parse_expression_as_objects(expression)
-    except Exception as e:
-        print(f"musicalform validate: error: {source} does not parse: {e}", file=sys.stderr)
-        return False
-    pprint(parsed, sort_dicts=False)
-    return True
+def _check(expression: str, source: str, log_path: Path, output_path: Optional[Path]) -> bool:
+    """Print the parsed label, or an error message if the expression does not parse, and write the report if
+    ``output_path`` is given. Returns whether the expression parses."""
+    parsed, message = _try_parse(expression, log_path)
+    if parsed is None:
+        print(f"musicalform validate: error: {source} does not parse: {message}", file=sys.stderr)
+    else:
+        pprint(parsed, sort_dicts=False)
+    if output_path:
+        _write_report(expression, parsed, message, output_path)
+    return parsed is not None
 
 
 def main(
@@ -192,23 +233,26 @@ def main(
 
     all_parse = True
     if expression:
-        all_parse = _parse_and_print(expression, repr(expression)) and all_parse
         out_path = _resolve_single_output(output)
-        if out_path:
-            _validate_and_report(expression, out_path)
+        all_parse = _check(expression, repr(expression), parse_log_path(), out_path) and all_parse
     if txt_file:
-        file_expression = read_label_file(txt_file)
-        all_parse = _parse_and_print(file_expression, str(txt_file)) and all_parse
         out_path = _resolve_single_output(output, default_stem=Path(txt_file).stem)
-        if out_path:
-            _validate_and_report(file_expression, out_path)
+        file_parses = _check(read_label_file(txt_file), str(txt_file), parse_log_path(txt_file), out_path)
+        all_parse = file_parses and all_parse
     if csv_file:
-        parse_csv_file(csv_file)
+        try:
+            parse_csv_file(csv_file)
+        except ValueError as e:
+            print(f"musicalform validate: error: {e}", file=sys.stderr)
+            return 1
     return 0 if all_parse else 1
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Test an expression against the current grammar.")
+    parser = argparse.ArgumentParser(
+        description="Test an expression against the current grammar. For each label that does not parse, the "
+        "parser's history is written to an HTML file (see 'musicalform validate --help')."
+    )
     parser.add_argument("-e", "--expression", help="A string expressing a form label.")
     parser.add_argument("-f", "--file", type=expand_path, help="A text file containing a form label.")
     parser.add_argument(

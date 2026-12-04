@@ -42,8 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser = subparsers.add_parser(
         "validate",
         help="Validate LCMA form-annotation labels against the current grammar.",
-        description="Test expressions, files, or CSVs against the current grammar. To extract and validate "
-        "the labels of TiLiA JSON exports, use 'musicalform extract'.",
+        description="Test expressions, files, or CSVs against the current grammar. For each label that does "
+        "not parse, the parser's history is written to an HTML file whose last rows show where the parse fails: "
+        "expression.parse_log.html in the current directory for -e, <file>.parse_log.html next to the file for -f, "
+        "and <csv>.parse_logs/line<N>.html next to the CSV file for -c. To extract and validate the labels of TiLiA "
+        "JSON exports, use 'musicalform extract'.",
     )
     validate_parser.set_defaults(print_help=validate_parser.print_help)
     validate_parser.add_argument("-e", "--expression", help="A string expressing a form label.")

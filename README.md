@@ -41,6 +41,10 @@ musicalform validate -e "bi" -o report.csv
 musicalform validate -e "bi" -v
 ```
 
+For each label that does not parse, `validate` writes the parser's history to an HTML file and names the file
+in the error message. The last rows of its table show where the parse fails. The
+[grammar README](grammar/README.md#labels-that-do-not-parse) describes where the files go.
+
 `musicalform extract` reads and validates the labels of TiLiA exports, which `validate -j/-d` did up to version 0.4.
 
 ### `musicalform extract`

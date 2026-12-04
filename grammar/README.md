@@ -51,7 +51,8 @@ musicalform validate -f my_label.txt
 
 The CSV file must contain at least a column named `expression`. The validator parses each expression
 and adds or updates the columns `passing` (bool) and `output` (parse result or error message).
-The CSV file is **modified in place**.
+The CSV file is **modified in place**. The exit status is 0 even if expressions do not parse,
+because a file of test cases can contain expressions that are meant to fail.
 
 ```bash
 musicalform validate -c grammar/test_cases.csv
@@ -71,8 +72,38 @@ musicalform validate -f my_label.txt -o my_report.tsv
 # writes my_report.tsv, tab-separated
 ```
 
-If an expression of `-e` or `-f` does not parse, the command prints the parser message and exits with status 1.
-Otherwise it exits with status 0.
+### Labels that do not parse
+
+For each label that does not parse, the command writes the parsing history to an HTML file. This is the
+file that DHParser writes in debug mode (see [Debugging with the generated parser](#debugging-with-the-generated-parser)).
+Its table lists every parser call with its position in the label, and its last rows show where the parse
+fails. The parser reads the label without spaces, so the columns in the messages and in the HTML file count
+characters of the label without spaces.
+
+| Option | HTML file |
+|--------|-----------|
+| `-e` | `expression.parse_log.html` in the current directory |
+| `-f my_label.txt` | `my_label.parse_log.html` next to the text file |
+| `-c cases.csv` | `cases.parse_logs/line<N>.html` next to the CSV file, where `<N>` is the line of the expression in the CSV file, counting the header as line 1 |
+
+The error message names the HTML file. It goes to the console for `-e` and `-f`, and to the column `output`
+for `-c` and for a report written with `-o`:
+
+```console
+$ musicalform validate -e "cad - cnt"
+musicalform validate: error: 'cad - cnt' does not parse: column 5: Parser "Label" stopped before end, at: »cnt« Terminating parser. (columns count in 'cad-cnt', the label without spaces). Parsing history: expression.parse_log.html
+```
+
+If a label parses, the command removes an HTML file that an earlier run wrote for it. With `-c`, it
+removes the old HTML files in `cases.parse_logs/` at the start, and it removes the folder if every
+expression parses.
+
+Some labels pass the grammar, but `musicalform` cannot turn them into an `AnnotationLabel`, for example
+`mod [a*,b*]`, which gives one function two material positions. For these labels, the message states the
+reason, and no HTML file is written.
+
+If an expression of `-e` or `-f` does not parse, the command exits with status 1. Otherwise it exits with
+status 0.
 
 ### Verbose output (`-v`)
 
@@ -183,6 +214,11 @@ python lcma_standardParser.py -d test_symbol
 This produces several files in `LOGS/`, of which `LOGS/test_symbol_parser.log.html` is the most
 useful: it shows the step-by-step parsing trace as an interactive HTML document, making it easy
 to pinpoint where and why a parse fails.
+
+`musicalform validate` writes the same HTML file for each label that does not parse
+(see [Labels that do not parse](#labels-that-do-not-parse)). The two differ in one respect: `validate`
+removes the spaces from the label before parsing it, and the generated parser keeps them. A label
+with spaces can therefore fail in the generated parser although `validate` accepts it.
 
 Additional flags:
 

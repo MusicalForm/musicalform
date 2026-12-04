@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from musicalform.cli.main import build_parser, run
@@ -77,7 +78,8 @@ def test_validate_report_csv_is_comma_separated(tmp_path):
     assert report.read_text(encoding="utf-8").splitlines()[0] == "passing,expression,output"
 
 
-def test_validate_unparsable_expression_exits_1_without_traceback(tmp_path, capsys):
+def test_validate_unparsable_expression_exits_1_without_traceback(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     report = tmp_path / "report.tsv"
     assert run(["validate", "-e", "xyz(", "-o", str(report)]) == 1
     err = capsys.readouterr().err
@@ -115,3 +117,63 @@ def test_parse_file_equals_parse_expression_for_label_with_spaces(tmp_path):
 def test_grammar_test_symbol_parses():
     test_symbol = Path(__file__).parents[1] / "grammar" / "test_symbol"
     assert run(["validate", "-f", str(test_symbol)]) == 0
+
+
+def test_validate_expression_writes_parse_log_and_names_it(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert run(["validate", "-e", "cad - cnt"]) == 1
+    err = capsys.readouterr().err
+    assert err == (
+        "musicalform validate: error: 'cad - cnt' does not parse: column 5: Parser \"Label\" stopped before end, "
+        "at: »cnt« Terminating parser. (columns count in 'cad-cnt', the label without spaces). "
+        "Parsing history: expression.parse_log.html\n"
+    )
+    html = (tmp_path / "expression.parse_log.html").read_text(encoding="utf-8")
+    assert html.startswith("<!DOCTYPE html>")
+    assert "Parsing history of &#x27;cad-cnt&#x27;" in html
+    assert "ERROR: 1040" in html
+    # once the expression parses, the stale parsing history is removed
+    assert run(["validate", "-e", "cad - cont"]) == 0
+    assert not (tmp_path / "expression.parse_log.html").exists()
+
+
+def test_validate_file_writes_parse_log_next_to_file(tmp_path, capsys):
+    label = tmp_path / "labels" / "x.txt"
+    label.parent.mkdir()
+    label.write_text("pd [[A,B]]", encoding="utf-8")
+    assert run(["validate", "-f", str(label)]) == 1
+    log = tmp_path / "labels" / "x.parse_log.html"
+    assert f"Parsing history: {log}" in capsys.readouterr().err
+    assert log.is_file()
+
+
+def test_validate_report_names_parse_log(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert run(["validate", "-e", "bi'", "-o", "report.tsv"]) == 1
+    report = pd.read_csv(tmp_path / "report.tsv", sep="\t")
+    assert report.output[0] == (
+        'column 4: Parser "Label" stopped before end, at: »« Terminating parser. '
+        "Parsing history: expression.parse_log.html"
+    )
+
+
+def test_validate_csv_writes_one_parse_log_per_failing_line(tmp_path):
+    cases = tmp_path / "cases.csv"
+    cases.write_text('expression\nbi\ncad - cnt\n"pd [[A,B]]"\n', encoding="utf-8")
+    assert run(["validate", "-c", str(cases)]) == 0
+    log_dir = tmp_path / "cases.parse_logs"
+    assert sorted(p.name for p in log_dir.iterdir()) == ["line3.html", "line4.html"]
+    df = pd.read_csv(cases)
+    assert list(df.passing) == [True, False, False]
+    assert df.output[1].endswith(f"Parsing history: {log_dir / 'line3.html'}")
+    # when every expression parses, the directory of parsing histories is removed
+    cases.write_text("expression\nbi\n", encoding="utf-8")
+    assert run(["validate", "-c", str(cases)]) == 0
+    assert not log_dir.exists()
+
+
+def test_validate_csv_without_expression_column_exits_1(tmp_path, capsys):
+    cases = tmp_path / "cases.csv"
+    cases.write_text("x\n1\n", encoding="utf-8")
+    assert run(["validate", "-c", str(cases)]) == 1
+    assert capsys.readouterr().err == "musicalform validate: error: CSV file must contain an 'expression' column\n"
