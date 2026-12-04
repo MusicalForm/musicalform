@@ -458,3 +458,17 @@ def test_stale_package_errors_files_removed(corpus_dir, tmp_path):
     assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)]) == 0
     assert not any(path.exists() for path in stale)
     assert sorted(p.name for p in zip_path.parent.iterdir()) == ["corpus.datapackage.json", "corpus.zip"]
+
+
+def test_non_ascii_stem_errors_file_and_resource_name(tmp_path):
+    path = write_tilia_json(tmp_path / "D790ländler07.json", {"Form": GOOD_UNITS + [make_unit("cad - cnt", 4.0, 6.0)]})
+    assert run(["extract", "-j", str(path)]) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "D790ländler07.json",
+        "D790ländler07.lcma_labels.errors",
+        "D790ländler07.lcma_labels.resource.json",
+        "D790ländler07.lcma_labels.tsv",
+    ]
+    resource = json.loads((tmp_path / "D790ländler07.lcma_labels.resource.json").read_text(encoding="utf-8"))
+    assert resource["name"] == "d790l_ndler07.lcma_labels"
+    assert frictionless.validate(str(tmp_path / "D790ländler07.lcma_labels.resource.json")).valid

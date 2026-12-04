@@ -77,7 +77,8 @@ def build_parser() -> argparse.ArgumentParser:
         "to a table described by the Table Schema lcma_labels. The table is written with its resource "
         "descriptor (-o) or added to a datapackage ZIP (-z). frictionless validates the result; schema "
         "errors are written to '<descriptor stem>.errors', and labels that do not parse to "
-        "'<resource name>.errors'. Exit status: 0 if both validations pass, 1 if an errors file was "
+        "'<stem>.lcma_labels.errors' (with -z: '<package name>.lcma_labels.errors'). Exit status: 0 if "
+        "both validations pass, 1 if an errors file was "
         "written, 2 for a usage error, unusable input or a failed precondition, 3 if the table was appended "
         "to the ZIP but the package descriptor could not be written. With status 2, no file is written. "
         'Requires the optional dependencies: pip install "musicalform[datapackage]".',

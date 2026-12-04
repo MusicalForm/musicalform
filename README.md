@@ -93,10 +93,16 @@ no errors of its kind.
   `annotation_pilot.datapackage.errors`): frictionless validates the table, or with `-z` the whole
   package, against its schema. The file has ms3's format and starts with the command that reproduces
   the validation, `frictionless validate <descriptor>`.
-- **Label errors** (`<resource name>.errors`, for example `all.lcma_labels.errors` or
-  `annotation_pilot.lcma_labels.errors`): one entry per hierarchy unit whose label does not parse,
-  with piece, timeline, unit number, label, and the parser message. Such a unit has a single row in
-  the table, with empty label columns after `label`.
+- **Label errors** (`<stem>.lcma_labels.errors`, where `<stem>` is the JSON file's stem in per-file
+  output and the stem of PATH with `-o PATH.tsv`; with `-z`, `<package name>.lcma_labels.errors`):
+  one entry per hierarchy unit whose label does not parse, with piece, timeline, unit number, label,
+  and the parser message. Such a unit has a single row in the table, with empty label columns after
+  `label`.
+
+File names keep the stem as it is. The `name` of a resource is `<stem>.lcma_labels` made valid for
+Frictionless, which allows lowercase ASCII letters, digits, and `-._/`. For example, the table
+`D790ländler07.lcma_labels.tsv` is described by the resource `d790l_ndler07.lcma_labels`, and its
+label errors file is `D790ländler07.lcma_labels.errors`.
 
 The exit status is 0 if both validations pass and 1 if an errors file was written. Status 2 means
 a usage error, unusable input, or a failed precondition. In these cases the command writes no files.
