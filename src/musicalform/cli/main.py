@@ -59,8 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         type=expand_path,
-        help="Output path for a one-row report of -e or -f. A .csv/.tsv path is used as-is; a directory "
-        "receives an auto-named report. Without -o, the result is only printed.",
+        help="Output path for a one-row report of -e or -f. A .tsv path receives a tab-separated report, a "
+        ".csv path a comma-separated one. Any other path is a directory that receives an auto-named .csv "
+        "report. Without -o, the result is only printed.",
     )
     validate_parser.add_argument(
         "-v",
@@ -191,7 +192,7 @@ def run(argv: list[str] | None = None) -> int:
             return 0
         from musicalform.cli.validate import main as validate_main
 
-        validate_main(
+        return validate_main(
             expression=args.expression,
             txt_file=args.file,
             csv_file=args.csv,

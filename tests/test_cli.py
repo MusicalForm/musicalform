@@ -63,3 +63,41 @@ def test_extract_output_and_zip_parse_together():
 def test_bare_suffix_survives_expand_path(value):
     args = build_parser().parse_args(["extract", "-d", "dir", "-o", value])
     assert args.output == value
+
+
+def test_validate_report_tsv_is_tab_separated(tmp_path):
+    report = tmp_path / "report.tsv"
+    assert run(["validate", "-e", "bi", "-o", str(report)]) == 0
+    assert report.read_bytes() == b"passing\texpression\toutput\nTrue\tbi\tbi\n"
+
+
+def test_validate_report_csv_is_comma_separated(tmp_path):
+    report = tmp_path / "report.csv"
+    assert run(["validate", "-e", "bi", "-o", str(report)]) == 0
+    assert report.read_text(encoding="utf-8").splitlines()[0] == "passing,expression,output"
+
+
+def test_validate_unparsable_expression_exits_1_without_traceback(tmp_path, capsys):
+    report = tmp_path / "report.tsv"
+    assert run(["validate", "-e", "xyz(", "-o", str(report)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("musicalform validate: error: 'xyz(' does not parse:")
+    assert "Traceback" not in err
+    assert report.read_text(encoding="utf-8").splitlines()[1].startswith("False\txyz(\t")
+
+
+def test_validate_unparsable_file_exits_1(tmp_path, capsys):
+    label = tmp_path / "label.txt"
+    label.write_text("xyz(", encoding="utf-8")
+    assert run(["validate", "-f", str(label)]) == 1
+    assert "does not parse" in capsys.readouterr().err
+
+
+def test_grammar_validate_script_runs():
+    import subprocess
+    import sys
+
+    script = Path(__file__).parents[1] / "grammar" / "validate.py"
+    result = subprocess.run([sys.executable, str(script), "-e", "bi"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "FormLabel" in result.stdout or "AnnotationLabel" in result.stdout

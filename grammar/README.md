@@ -60,15 +60,19 @@ musicalform validate -c grammar/test_cases.csv
 ### Writing a report (`-o`)
 
 `-o` writes a one-row report of `-e` or `-f` with the columns `passing`, `expression` and `output`.
-A path ending in `.csv` or `.tsv` is used as the file path. The report is comma-separated in both cases.
+A path ending in `.tsv` receives a tab-separated report, and a path ending in `.csv` a comma-separated one.
 Any other path is a directory, which is created if needed. It receives `lcma_validation_report.csv`
 for `-e` and `<stem>.report.csv` for `-f`. Without `-o`, the result is only printed.
 
 ```bash
 musicalform validate -e "ant" -o reports/
 # writes reports/lcma_validation_report.csv
-musicalform validate -f my_label.txt -o my_report.csv
+musicalform validate -f my_label.txt -o my_report.tsv
+# writes my_report.tsv, tab-separated
 ```
+
+If an expression of `-e` or `-f` does not parse, the command prints the parser message and exits with status 1.
+Otherwise it exits with status 0.
 
 ### Verbose output (`-v`)
 

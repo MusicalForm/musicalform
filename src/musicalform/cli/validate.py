@@ -106,7 +106,7 @@ def parse_csv_file(csv_file: str):
             df.at[idx, "passing"] = False
             df.at[idx, "output"] = str(e)
 
-    df.to_csv(csv_file, index=False)
+    df.to_csv(csv_file, index=False, lineterminator="\n")
     passing = df.passing.sum()
     failing = len(df) - passing
     print(f"Processed {len(df)} expressions: {passing} passed, {failing} failed. Results saved to {csv_file}")
@@ -137,11 +137,16 @@ def _resolve_single_output(
     return output / name
 
 
+def _separator(path: Path) -> str:
+    """Tab for a .tsv path, comma otherwise."""
+    return "\t" if path.suffix.lower() == ".tsv" else ","
+
+
 def _validate_and_report(
     expression: str,
     output_path: Path,
 ) -> None:
-    """Validate a single expression and write/update a one-row report CSV."""
+    """Validate a single expression and write a one-row report, tab-separated for .tsv and comma-separated otherwise."""
     try:
         parsed_result = parse_expression_as_objects(expression)
         passing = True
@@ -152,9 +157,20 @@ def _validate_and_report(
 
     df = pd.DataFrame([{"passing": passing, "expression": expression, "output": result_str}])
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(output_path, index=False)
+    df.to_csv(output_path, sep=_separator(output_path), index=False, lineterminator="\n")
     status = "passed" if passing else "FAILED"
     print(f"Expression {status}. Report saved to {output_path}")
+
+
+def _parse_and_print(expression: str, source: str) -> bool:
+    """Print the parsed label, or an error message if the expression does not parse. Returns whether it parses."""
+    try:
+        parsed = parse_expression_as_objects(expression)
+    except Exception as e:
+        print(f"musicalform validate: error: {source} does not parse: {e}", file=sys.stderr)
+        return False
+    pprint(parsed, sort_dicts=False)
+    return True
 
 
 def main(
@@ -163,28 +179,29 @@ def main(
     csv_file: Optional[str] = None,
     output: Optional[str] = None,
     verbose: bool = False,
-):
+) -> int:
+    """Run ``musicalform validate``. Returns 0 if every expression of -e and -f parses, otherwise 1."""
     global VERBOSE
     VERBOSE = verbose
     if all(arg is None for arg in (expression, txt_file, csv_file)):
         raise ValueError("At least one argument must be provided.")
 
+    all_parse = True
     if expression:
-        parsed_expression = parse_expression_as_objects(expression)
-        pprint(parsed_expression, sort_dicts=False)
+        all_parse = _parse_and_print(expression, repr(expression)) and all_parse
         out_path = _resolve_single_output(output)
         if out_path:
             _validate_and_report(expression, out_path)
     if txt_file:
-        parsed_file = parse_file_as_objects(txt_file)
-        pprint(parsed_file, sort_dicts=False)
+        with open(txt_file, "r", encoding="utf-8") as f:
+            file_expression = f.read().strip()
+        all_parse = _parse_and_print(file_expression, str(txt_file)) and all_parse
         out_path = _resolve_single_output(output, default_stem=Path(txt_file).stem)
         if out_path:
-            with open(txt_file, "r", encoding="utf-8") as f:
-                file_expression = f.read().strip()
             _validate_and_report(file_expression, out_path)
     if csv_file:
         parse_csv_file(csv_file)
+    return 0 if all_parse else 1
 
 
 def parse_args():
@@ -219,9 +236,9 @@ def parse_args():
     return args
 
 
-def run():
+def run() -> int:
     args = parse_args()
-    main(
+    return main(
         expression=args.expression,
         txt_file=args.file,
         csv_file=args.csv,
@@ -231,4 +248,4 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    sys.exit(run())
