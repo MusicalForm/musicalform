@@ -166,11 +166,20 @@ python validate.py -d test_files/ -v
 
 4. **Tests:** `pytest` (or `tox` for all Python versions).
 5. **Validation:** re-validate the annotation corpus from your local clone of `annotation_pilot`
-   and check how the report changed:
+   and check how the result changed:
 
    ```bash
-   musicalform validate -d ~/annotation_pilot/TiLiA -o grammar/validation_report.csv
+   musicalform extract -d ~/annotation_pilot/TiLiA -o grammar/validation_report.csv
    ```
+
+   The command writes the form label table (one row per form label, columns defined by
+   `src/musicalform/schemas/lcma_labels.schema.yaml`) together with
+   `grammar/validation_report.resource.json`. Its format differs from the report of the former
+   `musicalform validate -d`: the columns `passing` and `output` no longer exist, and the parser
+   messages of labels that do not parse are written to `grammar/validation_report.lcma_labels.errors`.
+   This file exists only while some label fails to parse. Errors against the Table Schema are written
+   to `grammar/validation_report.resource.errors`. The command needs
+   `pip install "musicalform[datapackage]"`.
 
 6. **Commit** everything together with a [conventional commit](https://www.conventionalcommits.org/)
    message and push to `development` (or open a PR against it):

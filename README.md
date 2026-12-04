@@ -20,7 +20,9 @@ pip install musicalform
 
 ## CLI
 
-The package ships a `validate` command that tests LCMA form-annotation labels against the current grammar:
+### `musicalform validate`
+
+The `validate` command tests LCMA form-annotation labels against the current grammar:
 
 ```bash
 # Validate a single expression
@@ -32,15 +34,74 @@ musicalform validate -f my_label.txt
 # Validate all expressions in a CSV (column: 'expression')
 musicalform validate -c annotations.csv
 
-# Extract and validate from a JSON timeline file
-musicalform validate -j piece.json -o reports/
-
-# Recursively process a directory of JSON files
-musicalform validate -d data/ -o all_results.csv
-
-# Verbose mode (show parse trees and skipped files)
+# Verbose mode (show parse trees)
 musicalform validate -e "bi" -v
 ```
+
+### `musicalform extract`
+
+The `extract` command reads TiLiA JSON exports, validates every form label of their hierarchy
+timelines, and stores the labels as a table with one row per form label. The table is described by
+a [Frictionless](https://frictionlessdata.io/) resource descriptor that embeds the Table Schema
+`src/musicalform/schemas/lcma_labels.schema.yaml`. The command needs the optional dependencies
+frictionless and PyYAML:
+
+```bash
+pip install "musicalform[datapackage]"
+```
+
+```bash
+# One TiLiA export: writes piece.lcma_labels.tsv and piece.lcma_labels.resource.json next to it
+musicalform extract -j piece.json
+
+# All TiLiA exports under a directory, one table per export in reports/
+musicalform extract -d data/ -o reports/
+
+# All TiLiA exports under a directory, combined in one table (all.tsv and all.resource.json)
+musicalform extract -d data/ -o all.tsv
+
+# Add the combined table to the datapackage written by `ms3 transform`
+musicalform extract -d data/ -z annotation_pilot.zip
+
+# Set the value of the corpus column and report skipped files and label errors on the console
+musicalform extract -d data/ -o all.tsv --corpus my_corpus -v
+```
+
+`-d` searches the directory recursively for `*.json` files and skips files that are not TiLiA
+exports or have no hierarchy timeline. The `piece` column holds the file name without its extension,
+so two exports with the same file name under one directory are an error. The `corpus` column holds
+the value of `--corpus`, or else the package name with `-z`, or else the name of the `-d` directory
+or of the folder that contains the `-j` file.
+
+Output files:
+
+- Without `-o`, each export gets `<stem>.lcma_labels.tsv` and `<stem>.lcma_labels.resource.json`
+  next to it. With `-o DIR`, these files are written to DIR.
+- With `-o PATH.tsv` or `-o PATH.csv`, all exports are combined in one table, described by
+  `PATH.resource.json`. A `.csv` path gives a comma-separated file; all other tables are
+  tab-separated.
+- With `-z ZIP`, all exports are combined in one table, which is appended to ZIP as the member
+  `<package name>.lcma_labels.tsv`. Its resource is appended to the package descriptor
+  `<ZIP stem>.datapackage.json` in the same folder. If ZIP does not exist, ZIP and package descriptor
+  are created. The command stops before writing anything if the ZIP exists without a package
+  descriptor, or if the member or the resource exists already.
+
+Validation can write two errors files next to the descriptor. Each is removed when a later run finds
+no errors of its kind.
+
+- **Schema errors** (`<descriptor name>.errors`, for example `all.resource.errors` or
+  `annotation_pilot.datapackage.errors`): frictionless validates the table, or with `-z` the whole
+  package, against its schema. The file has ms3's format and starts with the command that reproduces
+  the validation, `frictionless validate <descriptor>`.
+- **Label errors** (`<resource name>.errors`, for example `all.lcma_labels.errors` or
+  `annotation_pilot.lcma_labels.errors`): one entry per hierarchy unit whose label does not parse,
+  with piece, timeline, unit number, label, and the parser message. Such a unit has a single row in
+  the table, with empty label columns after `label`.
+
+The exit status is 0 if both validations pass and 1 if an errors file was written. Status 2 means
+a usage error, unusable input, or a failed precondition. In these cases the command writes no files.
+Status 3 means that the member was appended to the ZIP but the package descriptor could not be
+written; the message names the member that is now undescribed.
 
 ---
 
