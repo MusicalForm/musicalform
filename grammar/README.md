@@ -15,8 +15,8 @@ pip install -r requirements.txt
 
 ## Validator
 
-The validator (`validate.py`) checks whether form-label expressions conform to the LCMA grammar.
-It can be invoked in several ways, summarized in the table below.
+The command `musicalform validate` checks whether form-label expressions conform to the LCMA grammar.
+It is installed with the package (`pip install musicalform`).
 
 ### Options at a glance
 
@@ -25,120 +25,62 @@ It can be invoked in several ways, summarized in the table below.
 | `-e` | `--expression` | `STRING` | Validate a single expression passed on the command line |
 | `-f` | `--file` | `FILE` | Validate a single expression contained in a text file |
 | `-c` | `--csv` | `FILE` | Validate all expressions in a CSV file (must have an `expression` column) |
-| `-j` | `--json` | `FILE` | Extract and validate expressions from a structured JSON file |
-| `-d` | `--directory` | `DIR` | Recursively scan a directory for JSON files and validate all of them |
-| `-o` | `--output` | `PATH` | Control where report CSV files are written |
-| `-v` | `--verbose` | — | Show detailed parse trees; print info about skipped files |
+| `-o` | `--output` | `PATH` | Write a one-row report of `-e` or `-f` |
+| `-v` | `--verbose` | — | Show detailed parse trees |
+
+Paths in the examples are relative to the root of the repository.
 
 ### Validating a single expression (`-e`)
 
-Parse and validate one expression directly from the command line. The parsed `AnnotationLabel`
-is always printed; pass `-v` to also see the raw parse tree. Use `-o` to additionally write a
-single-row report CSV:
+The parsed `AnnotationLabel` is always printed.
 
 ```bash
-python validate.py -e "ant"
-python validate.py -e "theme|pd" -v
-python validate.py -e "ant" -o reports/
-# writes reports/lcma_validation_report.csv
+musicalform validate -e "ant"
+musicalform validate -e "theme|pd"
 ```
 
 ### Validating an expression from a text file (`-f`)
 
-Parse a text file containing a single expression. Like `-e`, always prints the `AnnotationLabel`
-and optionally the parse tree with `-v`. Use `-o` to write a report CSV:
+The file contains a single expression, for example `bi`. The parsed `AnnotationLabel` is always printed.
 
 ```bash
-python validate.py -f test_symbol
-python validate.py -f test_symbol -o my_report.csv
+musicalform validate -f my_label.txt
 ```
 
 ### Validating expressions from a CSV file (`-c`)
 
-The CSV file must contain at least a column named `expression`. The validator iterates over all
-rows, parses each expression, and adds/updates the columns `passing` (bool) and `output`
-(parse result or error message). The CSV file is **modified in place**.
+The CSV file must contain at least a column named `expression`. The validator parses each expression
+and adds or updates the columns `passing` (bool) and `output` (parse result or error message).
+The CSV file is **modified in place**.
 
 ```bash
-python validate.py -c test_cases.csv
+musicalform validate -c grammar/test_cases.csv
 ```
 
-### Validating expressions from a JSON file (`-j`)
+### Writing a report (`-o`)
 
-Accepts a JSON file whose first top-level key is `"timelines"`. The validator extracts components
-from all timelines of `kind: HIERARCHY_TIMELINE`, collecting each component's `label` as the
-expression to validate. The resulting report CSV contains:
-
-1. **Core columns:** `passing`, `expression`, `output`, `description`
-2. **Component properties:** all fields from each component object (e.g., `start`, `end`, `level`, `start_measure`, …)
-3. **Timeline properties:** the parent timeline's properties, prefixed with `timeline.` (e.g., `timeline.name`, `timeline.ordinal`)
-4. **Media metadata:** the file's top-level `media_metadata`, prefixed with `media_metadata.` (e.g., `media_metadata.composer`)
-
-By default, the report is written next to the JSON file with the suffix `.report.csv`:
+`-o` writes a one-row report of `-e` or `-f` with the columns `passing`, `expression` and `output`.
+A path ending in `.csv` or `.tsv` is used as the file path. The report is comma-separated in both cases.
+Any other path is a directory, which is created if needed. It receives `lcma_validation_report.csv`
+for `-e` and `<stem>.report.csv` for `-f`. Without `-o`, the result is only printed.
 
 ```bash
-python validate.py -j test_files/D790ländler03.json
-# creates test_files/D790ländler03.report.csv
-```
-
-Use `-o` to redirect the output (see below).
-
-### Validating a directory of JSON files (`-d`)
-
-Recursively scans a directory for `.json` files with the expected format and processes each one.
-Files that do not match (no `"timelines"` key or no `HIERARCHY_TIMELINE`) are silently skipped
-(use `-v` to see which files are skipped).
-
-The behaviour depends on `-o`:
-
-1. **Without `-o`:** each JSON file gets a sibling `.report.csv`.
-
-   ```bash
-   python validate.py -d test_files/
-   ```
-
-2. **`-o` with a directory:** reports are placed in that directory with automatic names
-   (the directory is created if it does not exist).
-
-   ```bash
-   python validate.py -d test_files/ -o test_files/reports
-   ```
-
-3. **`-o` with a `.csv` or `.tsv` filepath:** all expressions from all valid JSON files are
-   concatenated into a single DataFrame and validated together. The first column, `filename`,
-   holds the name of each expression's JSON file, and the last column, `source_file`, its full path.
-
-   ```bash
-   python validate.py -d test_files/ -o all_expressions.csv
-   ```
-
-### Controlling report output (`-o`)
-
-The `-o` flag works with all input modes:
-
-- **With `-e`:** writes a single-row report CSV. Without `-o`, only terminal output is shown.
-  If `-o` points to a directory, the default filename `lcma_validation_report.csv` is used.
-- **With `-f`:** same as `-e`, but the default filename is derived from the input file
-  (e.g., `test_symbol.report.csv`).
-- **With `-j`/`-d`:** if the path ends in `.csv` or `.tsv`, it is used as a file path directly.
-  Otherwise, it is treated as a directory (created if needed), and report files are placed inside
-  with automatic names (`<stem>.report.csv`).
-
-```bash
-python validate.py -e "ant" -o my_report.csv
-python validate.py -j test_files/D790ländler03.json -o reports/
+musicalform validate -e "ant" -o reports/
+# writes reports/lcma_validation_report.csv
+musicalform validate -f my_label.txt -o my_report.csv
 ```
 
 ### Verbose output (`-v`)
 
-Pass `-v` to show detailed parse trees (the raw dict from the parser) in addition to the
-`AnnotationLabel` output. For batch modes (`-c`, `-j`, `-d`), this also prints parse trees for
-each expression and reports skipped files:
+`-v` prints the raw parse tree in addition to the `AnnotationLabel`. With `-c`, it prints the parse
+tree of every expression.
 
 ```bash
-python validate.py -e "ant" -v
-python validate.py -d test_files/ -v
+musicalform validate -e "ant" -v
 ```
+
+To extract and validate the labels of TiLiA JSON exports, use `musicalform extract`, which the
+[main README](../README.md#musicalform-extract) describes.
 
 ## For developers
 
@@ -174,8 +116,8 @@ python validate.py -d test_files/ -v
 
    The command writes the form label table (one row per form label, columns defined by
    `src/musicalform/schemas/lcma_labels.schema.yaml`) together with
-   `grammar/validation_report.resource.json`. Its format differs from the report of the former
-   `musicalform validate -d`: the columns `passing` and `output` no longer exist, and the parser
+   `grammar/validation_report.resource.json`. Its format differs from the report that
+   `musicalform validate` wrote up to version 0.4: the columns `passing` and `output` no longer exist, and the parser
    messages of labels that do not parse are written to `grammar/validation_report.lcma_labels.errors`.
    This file exists only while some label fails to parse. Errors against the Table Schema are written
    to `grammar/validation_report.resource.errors`. The command needs
