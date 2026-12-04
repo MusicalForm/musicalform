@@ -254,9 +254,20 @@ def test_duplicate_names_of_skipped_files_are_ignored(corpus_dir):
 def test_add_to_existing_package(corpus_dir, tmp_path):
     zip_path, descriptor_path = fake_package(tmp_path / "release")
     before = json.loads(descriptor_path.read_text(encoding="utf-8"))
+    with zipfile.ZipFile(zip_path) as zf:
+        member_before = zf.read("corpus.fake.tsv")
+        info_before = zf.getinfo("corpus.fake.tsv")
     assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)]) == 0
     with zipfile.ZipFile(zip_path) as zf:
         assert zf.namelist() == ["corpus.fake.tsv", "corpus.lcma_labels.tsv"]
+        assert zf.read("corpus.fake.tsv") == member_before
+        info_after = zf.getinfo("corpus.fake.tsv")
+        assert (info_after.CRC, info_after.compress_type, info_after.header_offset, info_after.compress_size) == (
+            info_before.CRC,
+            info_before.compress_type,
+            info_before.header_offset,
+            info_before.compress_size,
+        )
         assert zf.getinfo("corpus.lcma_labels.tsv").compress_type == zipfile.ZIP_DEFLATED
         df = pd.read_csv(zf.open("corpus.lcma_labels.tsv"), sep="\t", keep_default_na=False, dtype=str)
     assert len(df) == 8
@@ -357,8 +368,10 @@ def test_descriptor_write_failure_exit_status_3(corpus_dir, tmp_path, monkeypatc
     def fail(*args, **kwargs):
         raise OSError("disk full")
 
+    descriptor_before = descriptor_path.read_bytes()
     monkeypatch.setattr(musicalform.datapackage, "write_descriptor", fail)
     assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)]) == 3
+    assert descriptor_path.read_bytes() == descriptor_before
     err = capsys.readouterr().err
     assert "corpus.lcma_labels.tsv" in err and "disk full" in err
     with zipfile.ZipFile(zip_path) as zf:
@@ -435,3 +448,13 @@ def test_malformed_tilia_json_skipped_with_directory_option(content, corpus_dir,
     assert run(["extract", "-d", str(corpus_dir), "-o", str(table), "-v"]) == 0
     assert "Skipping" in capsys.readouterr().out
     assert list(read_table(table).piece.unique()) == ["piece1", "piece2"]
+
+
+def test_stale_package_errors_files_removed(corpus_dir, tmp_path):
+    zip_path, _ = fake_package(tmp_path / "release")
+    stale = [zip_path.parent / "corpus.datapackage.errors", zip_path.parent / "corpus.lcma_labels.errors"]
+    for path in stale:
+        path.write_text("stale", encoding="utf-8")
+    assert run(["extract", "-d", str(corpus_dir), "-z", str(zip_path)]) == 0
+    assert not any(path.exists() for path in stale)
+    assert sorted(p.name for p in zip_path.parent.iterdir()) == ["corpus.datapackage.json", "corpus.zip"]
