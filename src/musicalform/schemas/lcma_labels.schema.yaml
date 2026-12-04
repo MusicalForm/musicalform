@@ -1,6 +1,7 @@
-# Frictionless Table Schema for the form label table that `musicalform transform` writes into a
-# datapackage. One row per form label: a hierarchy unit whose label joins several form labels
-# with "-" yields one row for each of them, and its unit columns are repeated on each row.
+# Frictionless Table Schema for the form label table written by `musicalform extract`.
+# One row per form label: a hierarchy unit whose label joins several form labels with "-" yields
+# one row for each of them, and its unit columns are repeated on each row. A unit whose label does
+# not parse yields a single row (position 0) with the label columns after `label` left empty.
 facet: lcma_labels
 primaryKey:
   - corpus
@@ -110,8 +111,6 @@ fields:
     type: string
     title: Form label
     description: ""
-    constraints:
-      required: true
   - name: placeholder
     type: string
     title: Placeholder
