@@ -87,6 +87,7 @@ The rows of a hierarchy timeline are ordered by start time, and components with 
 Level 1 is the bottom level.
 Marker and beat rows leave the hierarchy and label columns empty and fill `time`, `measure`, `beat` and `measure_index`.
 Marker labels are not validated.
+The column `alternative` of a marker row is 0 for `Cadences`, 1 for `Cadences (Alternative)` and 2 for `Cadences (Alternative2)`.
 `measure_index` counts the measures in playing order, so repeated measures get a new index.
 In a pickup measure, `beat` counts as in a full measure: a one-beat pickup in 3/4 is beat 3.
 The primary key is `corpus, piece, timeline, level, nth_on_level, interpretation, time`.

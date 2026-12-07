@@ -66,9 +66,19 @@ LABEL_COLUMNS = (
 )
 """Columns derived from the parsed label. They stay empty for a label that does not parse."""
 
-ID_COLUMNS = ("corpus", "piece", "kind", "timeline", "level", "nth_on_level", "interpretation", "component_id")
-"""Identification columns. Together with ``time``, all but ``kind`` and ``component_id`` form the primary key;
-``component_id`` stays empty until TiLiA's JSON exports contain the components' identifiers."""
+ID_COLUMNS = (
+    "corpus",
+    "piece",
+    "kind",
+    "timeline",
+    "level",
+    "nth_on_level",
+    "interpretation",
+    "alternative",
+    "component_id",
+)
+"""Identification columns. Together with ``time``, all but ``kind``, ``alternative`` and ``component_id`` form the
+primary key. ``component_id`` stays empty until TiLiA's JSON exports contain the components' identifiers."""
 
 COLUMNS = (
     ID_COLUMNS
@@ -331,11 +341,13 @@ def _point_columns(time: object, grid: Optional[BeatGrid]) -> dict:
 def marker_rows(components: list[dict], corpus: str, piece: str, timeline: str, grid: Optional[BeatGrid]) -> list[dict]:
     """Rows for the markers of one marker timeline, in order of time. Their labels are not parsed.
 
+    ``alternative`` holds the number of the alternative timeline (:func:`alternative_number`).
+
     ``measure``, ``beat`` and ``measure_index`` come from the beat grid (:meth:`BeatGrid.position`) and stay
     empty if the piece has none.
     """
     base = {**_empty_row(), "corpus": corpus, "piece": piece, "kind": "marker", "timeline": timeline}
-    base["interpretation"] = alternative_number(timeline)
+    base["alternative"] = alternative_number(timeline)
     rows = []
     for component in sorted(components, key=_time_sort_key):
         row = {**base, **_point_columns(component.get("time"), grid)}

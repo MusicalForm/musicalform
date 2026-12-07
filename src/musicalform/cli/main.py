@@ -114,7 +114,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TIMELINE",
         help="The timelines to include: 'form' for all hierarchy timelines, 'cadences' for the marker "
         "timelines whose name starts with 'Cadences', 'measures' for the beat timeline. Marker and beat rows "
-        "receive time, measure, beat and measure_index from the beat timeline. Default: all three.",
+        "receive time, measure, beat and measure_index from the beat timeline. Marker rows receive the number of "
+        "their alternative timeline in the column alternative, 0 for 'Cadences' and 1 for 'Cadences (Alternative)'. "
+        "Default: all three.",
     )
     extract_parser.add_argument(
         "-o",

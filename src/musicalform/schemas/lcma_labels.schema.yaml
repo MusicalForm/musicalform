@@ -66,7 +66,13 @@ fields:
   - name: interpretation
     type: integer
     title: Interpretation number
-    description: "The 0-based number of the form label within the component's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the component and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0. For a marker row, it is the number of the alternative timeline: 0 for `Cadences`, 1 for `Cadences (Alternative)`, 2 for `Cadences (Alternative2)`. It is empty for beat rows."
+    description: "The 0-based number of the form label within the component's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the component and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0. It is empty for marker and beat rows."
+    constraints:
+      minimum: 0
+  - name: alternative
+    type: integer
+    title: Alternative number
+    description: "The number of the marker timeline among the alternative timelines with the same name: 0 for `Cadences`, 1 for `Cadences (Alternative)`, 2 for `Cadences (Alternative2)`. It is empty for hierarchy and beat rows."
     constraints:
       minimum: 0
   - name: component_id

@@ -151,11 +151,12 @@ def test_rows_of_all_kinds(piece):
     assert df.kind.value_counts().to_dict() == {"beat": 15, "marker": 5, "hierarchy": 3}
     assert list(df.timeline.unique()) == ["Form", "Cadences", "Cadences (Alternative)", "Measures"]
     assert errors == []
+    assert (df[df.kind == "hierarchy"].alternative == "").all()
 
 
 def test_marker_rows(piece):
     df, _ = form_label_table(piece, corpus="c", timelines=["cadences"])
-    columns = ["timeline", "interpretation", "time", "measure", "beat", "measure_index", "label", "comments"]
+    columns = ["timeline", "alternative", "time", "measure", "beat", "measure_index", "label", "comments"]
     assert df[columns].values.tolist() == [
         ["Cadences", 0, 0.5, 0, 3.5, 1, "IAC", "pickup"],
         ["Cadences", 0, 5.5, 2, 2.5, 3, "PAC", ""],
@@ -163,7 +164,8 @@ def test_marker_rows(piece):
         ["Cadences", 0, 14.5, 3, 2, 6, "PAC (I)", ""],
         ["Cadences (Alternative)", 1, 4.0, 2, 1, 3, "IAC", ""],
     ]
-    empty = ["level", "nth_on_level", "start", "end", "start_measure", "length_in_measures"] + list(LABEL_COLUMNS)
+    empty = ["level", "nth_on_level", "interpretation", "start", "end", "start_measure", "length_in_measures"]
+    empty += list(LABEL_COLUMNS)
     assert (df[empty] == "").all().all()
 
 
@@ -175,7 +177,7 @@ def test_beat_rows_reproduce_measure_numbers(piece):
     assert per_measure.measure.tolist() == MEASURE_NUMBERS
     assert per_measure.measure_index.tolist() == [1, 2, 3, 4, 5, 6]
     assert df.beat.tolist()[:4] == [3, 1, 2, 3]
-    assert (df[["level", "interpretation", "label", "comments"]] == "").all().all()
+    assert (df[["level", "interpretation", "alternative", "label", "comments"]] == "").all().all()
 
 
 def test_marker_labels_are_not_validated(tmp_path):
@@ -261,6 +263,8 @@ def test_extract_to_package_end_to_end(tmp_path):
     assert beats.drop_duplicates("measure_index").measure.tolist() == [str(m) for m in MEASURE_NUMBERS]
     markers = df[df.kind == "marker"]
     assert markers.beat.tolist() == ["3.5", "2.5", "1", "2", "1"]
+    assert markers.alternative.tolist() == ["0", "0", "0", "0", "1"]
+    assert set(markers.interpretation) == {""}
     resource = json.loads(descriptor_path.read_text(encoding="utf-8"))["resources"][1]
     assert [field["name"] for field in resource["schema"]["fields"]] == list(COLUMNS)
     rows = frictionless.Package(str(descriptor_path)).get_resource("corpus.lcma_labels").read_rows()
