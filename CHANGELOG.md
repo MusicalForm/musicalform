@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.0.0](https://github.com/MusicalForm/musicalform/compare/v0.4.0...v1.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** `musicalform validate -j` and `-d` are removed; use `musicalform extract` for TiLiA JSON exports.
+
+### Features
+
+* adds datapackage.py for resource descriptors and datapackage ZIPs ([b524546](https://github.com/MusicalForm/musicalform/commit/b524546ee6e9524ce842c383f554fc3030d0c0d4))
+* adds the form label table built from TiLiA JSON exports ([bed7a8d](https://github.com/MusicalForm/musicalform/commit/bed7a8d11936cd2601062a1d35fc6b9fd00eb1b6))
+* **cli:** adds the extract command and removes -j/-d from validate ([c618216](https://github.com/MusicalForm/musicalform/commit/c6182160951c9fe87c0889b3b3ed945ea4ac262e))
+* **extract:** writes CSV tables when -o is given the suffix .csv ([273f230](https://github.com/MusicalForm/musicalform/commit/273f230c8e8337cef334b76626e0f492489e2e75))
+* **schema:** adds draft Table Schema for the form label table ([6a781d5](https://github.com/MusicalForm/musicalform/commit/6a781d54fe38820e84f3881cab44abba88e4e1b4))
+* **validate:** prints the parsed label with the indentation that black gives a nested call ([0d1a928](https://github.com/MusicalForm/musicalform/commit/0d1a928b1e9c04ca8c94d2e8a04b8e040d21f11a))
+* **validate:** writes an HTML parsing history for each label that does not parse ([ecc1dbf](https://github.com/MusicalForm/musicalform/commit/ecc1dbf4102a9a5bd2f8fa72c57b4bbb94ae23d1))
+
+
+### Bug Fixes
+
+* **core:** renders the certainty mark ? in FormLabel.to_label ([d433a27](https://github.com/MusicalForm/musicalform/commit/d433a27c88cc344b32a4c0249615eb2d43ac8a81))
+* reports an empty label as "empty label" without calling the parser ([a788f29](https://github.com/MusicalForm/musicalform/commit/a788f290490f4a6a9defafdb81583f4a9926fbca))
+* **schema:** allows an empty form_label for labels that do not parse ([9736d4a](https://github.com/MusicalForm/musicalform/commit/9736d4a5d4384a4c21683853a4f27b0b29442474))
+* **schema:** allows negative numbers in length_in_measures ([409833b](https://github.com/MusicalForm/musicalform/commit/409833bffd366fd3278774edecb646245a72420c))
+* treats malformed TiLiA-like JSON as not a TiLiA export ([564be77](https://github.com/MusicalForm/musicalform/commit/564be7732c6f1076cd5bf9fcffca0c36f748174f))
+* **validate:** parses label files like expressions and updates grammar/test_symbol ([19bf904](https://github.com/MusicalForm/musicalform/commit/19bf90439a5efd28c2f4238a64269260e84d0ca3))
+* **validate:** writes tab-separated .tsv reports, exits 1 on unparsable labels, repairs grammar/validate.py ([ecf08b9](https://github.com/MusicalForm/musicalform/commit/ecf08b90d6b9430c818707f8b969bced527c735b))
+
+
+### Reverts
+
+* **schema:** rejects negative numbers in length_in_measures again ([00a2efd](https://github.com/MusicalForm/musicalform/commit/00a2efde053fcc35546e2931d8a7562fdd345c70))
+
+
+### Documentation
+
+* **cli:** states in the extract help that status 2 writes no file ([2cbc3a0](https://github.com/MusicalForm/musicalform/commit/2cbc3a06f6f1f2272aa5f436344e4166058f7a44))
+* documents musicalform extract in README.md and grammar/README.md ([758fee5](https://github.com/MusicalForm/musicalform/commit/758fee5bd3fb329b5f2ba20d778f6959e21e713b))
+* **extract:** calls the elements of a hierarchy timeline hierarchy components ([a40acdf](https://github.com/MusicalForm/musicalform/commit/a40acdf777003e1852962bf93171c3111383c435))
+* names the label errors file after the file stem in README.md and the extract help ([21cc662](https://github.com/MusicalForm/musicalform/commit/21cc662ffefa9d1910bc75f4cf60e2f0896fe647))
+* shortens the extract section and documents validate as an installed command ([27d6cd5](https://github.com/MusicalForm/musicalform/commit/27d6cd58979d4a7325d630e739f313dba6720c7d))
+
 ## [0.4.0](https://github.com/MusicalForm/musicalform/compare/v0.3.0...v0.4.0) (2026-11-30)
 
 
