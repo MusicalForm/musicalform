@@ -10,8 +10,10 @@ import expects.
 
 from __future__ import annotations
 
+import bisect
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
@@ -255,3 +257,286 @@ def export_timelines_to_csv(
                 if name is not None:
                     print(f"{suffix}: {name}")
     return written
+
+
+# ---------------------------------------------------------------------------
+# Beat grid
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GridBeat:
+    """One beat of a beat timeline with its position in the score."""
+
+    time: float
+    measure: int
+    """The measure number."""
+    beat: int
+    """The beat number as in a full measure. In an incomplete first measure, a one-beat pickup in 3/4 is beat 3."""
+    measure_index: int
+    """The 1-based position of the measure in playing order. Repeated measures are counted again."""
+    tilia_beat: int
+    """The beat number as TiLiA counts it: the position within the measure, from 1."""
+    measure_beat_count: int
+    """The number of beats of the measure, which TiLiA uses to subtract metric positions."""
+
+
+@dataclass(frozen=True)
+class MetricPosition:
+    """A measure number and a beat number as TiLiA computes them (``tilia.timelines.base.metric_position``)."""
+
+    measure: int
+    beat: int
+    measure_beat_count: int
+
+    def __sub__(self, other: "MetricPosition") -> tuple[int, int]:
+        """``(measures, beats)`` from ``other`` to this position.
+
+        The measure numbers and the beat numbers are subtracted. If the beat difference is negative, one measure
+        is borrowed, which counts as many beats as the longer of the two measures.
+        """
+        measures = self.measure - other.measure
+        beats = self.beat - other.beat
+        if beats < 0:
+            measures -= 1
+            beats = max(self.measure_beat_count, other.measure_beat_count) + beats
+        return measures, beats
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def is_number(value: object) -> bool:
+    """True for an int or a float, False for a bool."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_int_list(value: object) -> bool:
+    return isinstance(value, list) and len(value) > 0 and all(_is_int(v) for v in value)
+
+
+def _nearest_index(times: list[float], time: float) -> int:
+    """The index of the time in ``times`` nearest to ``time``, the earlier one on ties."""
+    i = bisect.bisect_right(times, time)
+    if i == 0:
+        return 0
+    if i == len(times):
+        return len(times) - 1
+    if abs(time - times[i - 1]) <= abs(time - times[i]):
+        return i - 1
+    return i
+
+
+class BeatGrid:
+    """The beats of a TiLiA beat timeline, numbered from the timeline's layout.
+
+    Measure and beat numbers come from the layout (``beats_in_measure`` and ``measure_numbers``), because
+    TiLiA exports before version 0.7.7 number the last beats of the final measure wrongly: the BWV 1007
+    Prelude ends with the beats ``42, 2`` three times instead of 42.2, 42.3 and 42.4. If the layout's
+    number of beats differs from the number of beats, the beats' own ``measure`` and ``beat`` are used.
+
+    :meth:`hierarchy_position` computes the measure and beat columns of a hierarchy component with the rules
+    of TiLiA 0.7.7, and :meth:`position` the position of a point in time, such as a marker.
+    """
+
+    def __init__(
+        self,
+        beats: list[GridBeat],
+        beat_pattern: Optional[list[int]] = None,
+        media_duration: Optional[float] = None,
+    ):
+        self.beats = beats
+        self.times = [beat.time for beat in beats]
+        self.beat_pattern = beat_pattern or []
+        self.media_duration = media_duration
+        self.measure_beat_counts = [beat.measure_beat_count for beat in beats if beat.tilia_beat == 1]
+        self.measure_count = beats[-1].measure_index
+        self.measure_starts = [
+            i for i, beat in enumerate(beats) if i == 0 or beat.measure_index != beats[i - 1].measure_index
+        ]
+
+    @classmethod
+    def from_timeline(
+        cls, timeline_props: dict, components: list[dict], media_duration: Optional[float] = None
+    ) -> Optional["BeatGrid"]:
+        """The grid of a beat timeline, or None if its beats have no times or cannot be numbered.
+
+        ``media_duration`` is the length of the recording in seconds. TiLiA uses it to end the last beat.
+        """
+        if not isinstance(components, list) or not all(isinstance(c, dict) for c in components):
+            return None
+        components = sorted((c for c in components if is_number(c.get("time"))), key=lambda c: c["time"])
+        if not components:
+            return None
+        beats_in_measure = timeline_props.get("beats_in_measure")
+        measure_numbers = timeline_props.get("measure_numbers")
+        if (
+            _is_int_list(beats_in_measure)
+            and _is_int_list(measure_numbers)
+            and len(beats_in_measure) == len(measure_numbers)
+            and sum(beats_in_measure) == len(components)
+        ):
+            # (measure number, beat number within the measure, measure index) for each beat
+            layout = [
+                (number, position, index)
+                for index, (count, number) in enumerate(zip(beats_in_measure, measure_numbers), 1)
+                for position in range(1, count + 1)
+            ]
+        elif all(_is_int(c.get("measure")) and _is_int(c.get("beat")) for c in components):
+            layout = []
+            for c in components:
+                new_measure = not layout or c["measure"] != layout[-1][0] or c["beat"] <= layout[-1][1]
+                index = (layout[-1][2] if layout else 0) + (1 if new_measure else 0)
+                layout.append((c["measure"], c["beat"], index))
+        else:
+            return None
+        counts = Counter(index for _, _, index in layout)
+        # The full measure has the most common number of beats.
+        full = Counter(counts[index] for index in sorted(counts)).most_common(1)[0][0]
+        pickup = max(full - counts[1], 0)
+        beats = [
+            GridBeat(
+                time=c["time"],
+                measure=measure,
+                beat=position + (pickup if index == 1 else 0),
+                measure_index=index,
+                tilia_beat=position,
+                measure_beat_count=counts[index],
+            )
+            for c, (measure, position, index) in zip(components, layout)
+        ]
+        beat_pattern = timeline_props.get("beat_pattern")
+        media_duration = media_duration if is_number(media_duration) else None
+        return cls(beats, beat_pattern if _is_int_list(beat_pattern) else None, media_duration)
+
+    # --- points in time --------------------------------------------------------------------------
+
+    def position(self, time: float) -> tuple[int, int | float, int]:
+        """``(measure, beat, measure_index)`` of a point in time, such as a marker.
+
+        The position is that of the beat at or before ``time``. A time less than a tenth of a beat before or
+        after a beat counts as on that beat. Between two beats, the beat is fractional, for example 2.5 halfway
+        between beats 2 and 3, rounded to 2 decimals. Times before the first beat get the first beat, and times after
+        the last beat the last beat.
+        """
+        times = self.times
+        i = bisect.bisect_right(times, time) - 1
+        if i + 1 < len(times):
+            beat_length = times[i + 1] - times[i] if i >= 0 else (times[1] - times[0] if len(times) > 1 else 0.0)
+            if time > times[i + 1] - 0.1 * beat_length:
+                i += 1
+        if i < 0:
+            first = self.beats[0]
+            return first.measure, first.beat, first.measure_index
+        beat = self.beats[i]
+        number: int | float = beat.beat
+        if time > times[i] and i + 1 < len(times):
+            fraction = (time - times[i]) / (times[i + 1] - times[i])
+            if fraction >= 0.1:
+                number = round(beat.beat + fraction, 2)
+        return beat.measure, number, beat.measure_index
+
+    # --- hierarchy components, as TiLiA 0.7.7 computes them -----------------------------------------
+
+    def _metric_position(self, index: int) -> MetricPosition:
+        beat = self.beats[index]
+        return MetricPosition(beat.measure, beat.tilia_beat, beat.measure_beat_count)
+
+    def _measure_end(self, measure_index: int) -> Optional[float]:
+        """The start of the next measure (0-based ``measure_index``). The last beat lasts as long as the gap
+        before it, but no longer than the recording, and it ends no earlier than it starts."""
+        if measure_index + 1 < self.measure_count:
+            return self.times[self.measure_starts[measure_index + 1]]
+        if len(self.times) < 2:
+            return None
+        last_beat = self.times[-1]
+        end = last_beat + (last_beat - self.times[-2])
+        if self.media_duration is not None:
+            end = min(end, self.media_duration)
+        return max(last_beat, end)
+
+    def _nearest_beat_end_index(self, time: float) -> int:
+        """The number of beats that end at or before the beat boundary nearest to ``time``. The boundaries are
+        the beats and the end of the last beat."""
+        times = list(self.times)
+        last_end = self._measure_end(self.measure_count - 1)
+        if last_end is None:
+            last_end = max(times[0], self.media_duration if self.media_duration is not None else times[0])
+        if last_end > times[-1]:
+            times.append(last_end)
+        return _nearest_index(times, time)
+
+    def _expected_beats_in_last_measure(self) -> int:
+        if not self.beat_pattern:
+            return 0
+        return self.beat_pattern[(self.measure_count % len(self.beat_pattern)) - 1]
+
+    def _end_of_last_beat(self) -> tuple[int, int, int]:
+        """0-based measure index, 0-based beat index and beat count of the point where the last beat ends."""
+        last = self.beats[-1]
+        measure_index, index_in_measure = last.measure_index - 1, last.tilia_beat - 1
+        beat_count = last.measure_beat_count
+        if measure_index == self.measure_count - 1:
+            beat_count = max(beat_count, self._expected_beats_in_last_measure())
+        if index_in_measure + 1 < beat_count:
+            return measure_index, index_in_measure + 1, beat_count
+        return measure_index + 1, 0, beat_count
+
+    def _end_metric_position(self, end: float, start: float) -> MetricPosition:
+        """Where a component from ``start`` to ``end`` ends: where the last beat before ``end`` ends.
+
+        A component that ends at a repeat sign after measure 16 ends at 17.1, as does one that ends on the
+        downbeat of measure 17. A component too short to reach past the beat boundary nearest to its start ends
+        where it starts.
+        """
+        index = self._nearest_beat_end_index(end)
+        start_index = _nearest_index(self.times, start)
+        if index <= self._nearest_beat_end_index(start):
+            return self._metric_position(start_index)
+        previous = self._metric_position(index - 1)
+        if index < len(self.beats):
+            position = self._metric_position(index)
+            if position.beat > 1 or position.measure > previous.measure:
+                return position
+        else:
+            _, index_in_measure, beat_count = self._end_of_last_beat()
+            if index_in_measure:
+                return MetricPosition(previous.measure, index_in_measure + 1, beat_count)
+        return MetricPosition(previous.measure + 1, 1, previous.measure_beat_count)
+
+    def _unfolded_position(self, beat_end_index: int) -> MetricPosition:
+        """The position after ``beat_end_index`` beats, with the measures numbered in playing order."""
+        if beat_end_index == len(self.beats):
+            measure_index, index_in_measure, beat_count = self._end_of_last_beat()
+            return MetricPosition(measure_index + 1, index_in_measure + 1, beat_count)
+        beat = self.beats[beat_end_index]
+        return MetricPosition(beat.measure_index, beat.tilia_beat, beat.measure_beat_count)
+
+    def _metric_interval(self, start: float, end: float) -> tuple[int, int]:
+        """``(measures, beats)`` from the beat nearest to ``start`` to the beat boundary nearest to ``end``,
+        counted along the grid in playing order."""
+        start_index = _nearest_index(self.times, start)
+        end_index = self._nearest_beat_end_index(end)
+        if end_index <= self._nearest_beat_end_index(start):
+            end_index = start_index
+        return self._unfolded_position(end_index) - self._unfolded_position(start_index)
+
+    def hierarchy_position(self, start: float, end: float) -> tuple[int, int, int, int, tuple[int, int]]:
+        """``(start_measure, start_beat, end_measure, end_beat, length_in_measures)`` of a hierarchy component.
+
+        The rules are those of TiLiA 0.7.7 (``BeatTimeline.get_end_metric_position`` and
+        ``get_metric_interval``). The start is the nearest beat, the earlier one of two equally near beats.
+        The end is where the last beat inside the component ends, so a component that ends at a repeat sign
+        ends on the downbeat of the following measure number. The length counts measures and beats along
+        the grid in playing order. Beat numbers count from the first beat of the measure, also in a pickup.
+        """
+        start_position = self._metric_position(_nearest_index(self.times, start))
+        end_position = self._end_metric_position(end, start)
+        return (
+            start_position.measure,
+            start_position.beat,
+            end_position.measure,
+            end_position.beat,
+            self._metric_interval(start, end),
+        )

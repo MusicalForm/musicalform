@@ -1,9 +1,11 @@
 """musicalform extract — store the form labels of TiLiA JSON exports as a Frictionless table.
 
 Every form label of the hierarchy timelines becomes one row of the table described by the Table
-Schema ``schemas/lcma_labels.schema.yaml``. The table is written together with its resource
+Schema ``schemas/lcma_labels.schema.yaml``. The table also holds one row per marker of the timelines
+named ``Cadences...`` and one row per beat of the beat timeline. ``-t`` selects these timelines
+(see :data:`musicalform.table.TIMELINE_SELECTIONS`). The table is written together with its resource
 descriptor, or added to a datapackage ZIP (``-z``). frictionless validates the written
-table or package, and the labels that do not parse are reported in a separate file.
+table or package, and the form labels that do not parse are reported in a separate file.
 
 The format of the tables is the suffix ``.tsv`` or ``.csv`` of ``-o`` (see :func:`parse_output`):
 
@@ -50,7 +52,14 @@ from musicalform.datapackage import (
     write_descriptor,
     write_table,
 )
-from musicalform.table import FACET, LabelError, concat_tables, form_label_table, write_label_errors
+from musicalform.table import (
+    FACET,
+    TIMELINE_SELECTIONS,
+    LabelError,
+    concat_tables,
+    form_label_table,
+    write_label_errors,
+)
 
 EXIT_OK = 0
 EXIT_ERRORS_WRITTEN = 1
@@ -134,8 +143,16 @@ def _default_corpus(json_file: Optional[str], json_dir: Optional[str]) -> str:
     return Path(json_file).resolve().parent.name
 
 
-def _count_components(df: pd.DataFrame) -> int:
-    return len(df[["piece", "timeline", "level", "nth_on_level"]].drop_duplicates())
+def _describe_rows(df: pd.DataFrame) -> str:
+    """The number of hierarchy components, markers and beats in the table, for example
+    ``12 hierarchy components, 3 markers``. Kinds without rows are left out."""
+    hierarchy = df[df.kind == "hierarchy"]
+    counts = {
+        "hierarchy components": len(hierarchy[["piece", "timeline", "level", "nth_on_level"]].drop_duplicates()),
+        "markers": int((df.kind == "marker").sum()),
+        "beats": int((df.kind == "beat").sum()),
+    }
+    return ", ".join(f"{n} {name}" for name, n in counts.items() if n)
 
 
 def _plan_outputs(pieces: list[PieceTable], spec: OutputSpec) -> list[Output]:
@@ -175,7 +192,7 @@ def write_outputs(outputs: list[Output], schema: dict, creator: dict, verbose: b
         write_descriptor(descriptor, output.descriptor_path)
         n_files = len(output.pieces)
         print(
-            f"Wrote {len(df)} rows ({_count_components(df)} components) from {n_files} "
+            f"Wrote {len(df)} rows ({_describe_rows(df)}) from {n_files} "
             f"file{'s' if n_files != 1 else ''} to {output.table_path}"
         )
         schema_valid = validate_descriptor(output.descriptor_path)
@@ -202,7 +219,7 @@ def write_to_package(
         return EXIT_UNDESCRIBED_MEMBER
     action = "Created" if target.is_new else "Updated"
     print(
-        f"Appended {target.member} with {len(df)} rows ({_count_components(df)} components) from {len(pieces)} files "
+        f"Appended {target.member} with {len(df)} rows ({_describe_rows(df)}) from {len(pieces)} files "
         f"to {target.zip_path}. {action} {target.descriptor_path}"
     )
     schema_valid = validate_descriptor(target.descriptor_path)
@@ -218,12 +235,22 @@ def main(
     output: Optional[str] = None,
     zip_file: Optional[str] = None,
     corpus: Optional[str] = None,
+    timelines: Optional[list[str]] = None,
     verbose: bool = False,
 ) -> int:
-    """Run ``musicalform extract`` and return its exit status."""
+    """Run ``musicalform extract`` and return its exit status.
+
+    ``timelines`` selects the timelines from :data:`musicalform.table.TIMELINE_SELECTIONS`. Default: all of them.
+    """
     if (json_file is None) == (json_dir is None):
         _error("pass exactly one of -j/--json and -d/--directory.")
         return EXIT_UNUSABLE
+    timelines = list(TIMELINE_SELECTIONS) if not timelines else list(dict.fromkeys(timelines))
+    unknown = [t for t in timelines if t not in TIMELINE_SELECTIONS]
+    if unknown:
+        _error(f"unknown timelines {', '.join(unknown)}. Choose from {', '.join(TIMELINE_SELECTIONS)}.")
+        return EXIT_UNUSABLE
+    wanted = f"a selected timeline ({', '.join(timelines)})"
     spec = parse_output(output)
     if zip_file is not None and not spec.is_bare_suffix:
         _error(f"-o {output}: with -z, -o takes only a suffix (.tsv or .csv).")
@@ -263,13 +290,13 @@ def main(
     pieces: list[PieceTable] = []
     piece_paths: dict[str, Path] = {}
     for path in candidates:
-        result = form_label_table(path, corpus=corpus, piece=path.stem)
+        result = form_label_table(path, corpus=corpus, piece=path.stem, timelines=timelines)
         if result is None:
             if json_file is not None:
-                _error(f"{path} is not a TiLiA export with a hierarchy timeline.")
+                _error(f"{path} is not a TiLiA export with {wanted}.")
                 return EXIT_UNUSABLE
             if verbose:
-                print(f"Skipping {path}: not a TiLiA export or no hierarchy timeline.")
+                print(f"Skipping {path}: not a TiLiA export or no selected timeline.")
             continue
         if path.stem in piece_paths:
             _error(
@@ -281,7 +308,7 @@ def main(
         df, label_errors = result
         pieces.append(PieceTable(path, df, label_errors))
     if not pieces:
-        _error(f"No TiLiA export with a hierarchy timeline found in {json_dir}")
+        _error(f"No TiLiA export with {wanted} found in {json_dir}")
         return EXIT_UNUSABLE
 
     schema = load_schema(FACET)

@@ -78,10 +78,13 @@ def build_parser() -> argparse.ArgumentParser:
         "extract",
         help="Store the form labels of TiLiA JSON exports as a Frictionless table and validate them.",
         description="Reads the hierarchy timelines of TiLiA JSON exports and writes one row per form label "
-        "to a table described by the Table Schema lcma_labels. The table is written with its resource "
+        "to a table described by the Table Schema lcma_labels. The table also holds one row per marker of the "
+        "timelines named 'Cadences...' and one row per beat of the beat timeline; -t selects the timelines. "
+        "The column 'kind' tells hierarchy, marker and beat rows apart. Only form labels are validated. "
+        "The table is written with its resource "
         "descriptor, or added to a datapackage ZIP with -z. The suffix .tsv or .csv given to -o sets the "
         "format of the table. frictionless validates the result; schema "
-        "errors are written to '<descriptor stem>.errors', and labels that do not parse to "
+        "errors are written to '<descriptor stem>.errors', and form labels that do not parse to "
         "'<stem>.lcma_labels.errors' (with -z: '<package name>.lcma_labels.errors'). Exit status: 0 if "
         "both validations pass, 1 if an errors file was "
         "written, 2 for a usage error, unusable input or a failed precondition, 3 if the table was appended "
@@ -94,14 +97,26 @@ def build_parser() -> argparse.ArgumentParser:
         "-j",
         "--json",
         type=expand_path,
-        help="One TiLiA JSON export. All of its hierarchy timelines are included.",
+        help="One TiLiA JSON export. All of its timelines selected by -t are included.",
     )
     extract_input.add_argument(
         "-d",
         "--directory",
         type=expand_path,
         help="A directory that is searched recursively for *.json files. Files that are not TiLiA exports "
-        "or have no hierarchy timeline are skipped. Two exports with the same file name are an error.",
+        "or have no timeline selected by -t are skipped. Two exports with the same file name are an error.",
+    )
+    extract_parser.add_argument(
+        "-t",
+        "--timelines",
+        nargs="+",
+        choices=["form", "cadences", "measures"],
+        metavar="TIMELINE",
+        help="The timelines to include: 'form' for all hierarchy timelines, 'cadences' for the marker "
+        "timelines whose name starts with 'Cadences', 'measures' for the beat timeline. Marker and beat rows "
+        "receive time, measure, beat and measure_index from the beat timeline. Marker rows receive the number of "
+        "their alternative timeline in the column alternative, 0 for 'Cadences' and 1 for 'Cadences (Alternative)'. "
+        "Default: all three.",
     )
     extract_parser.add_argument(
         "-o",
@@ -214,6 +229,7 @@ def run(argv: list[str] | None = None) -> int:
             output=args.output,
             zip_file=args.zip,
             corpus=args.corpus,
+            timelines=args.timelines,
             verbose=args.verbose,
         )
     elif args.subcommand == "convert":

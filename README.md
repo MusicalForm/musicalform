@@ -51,6 +51,7 @@ in the error message. The last rows of its table show where the parse fails. The
 
 The `extract` command reads TiLiA JSON exports and validates every form label of their hierarchy timelines.
 It writes a table with one row per form label, described by a [Frictionless](https://frictionlessdata.io/) resource descriptor.
+The table also holds one row per marker of the timelines named `Cadences...` and one row per beat of the beat timeline.
 It needs optional dependencies: `pip install "musicalform[datapackage]"`.
 
 ```bash
@@ -60,7 +61,11 @@ musicalform extract -d data/ -o all.tsv                # one table for all expor
 musicalform extract -d data/ -z annotation_pilot.zip   # add that table to an ms3 datapackage
 musicalform extract -d data/ -z annotation_pilot.zip -o .csv   # the same, as a CSV member
 musicalform extract -d data/ -o all.tsv --corpus my_corpus -v
+musicalform extract -d data/ -o all.tsv -t form cadences   # without the beat rows
 ```
+
+`-t` selects the timelines: `form` (all hierarchy timelines), `cadences` (marker timelines whose name starts with `Cadences`) and `measures` (the beat timeline).
+The default is all three.
 
 | Option | Table | Descriptor |
 |---|---|---|
@@ -76,10 +81,20 @@ musicalform extract -d data/ -o all.tsv --corpus my_corpus -v
 
 With `-z`, `-o` takes only the bare suffix `.tsv` or `.csv`. `-o ./.csv` writes the tables to the current directory.
 
-The table has one row per form label, so a label such as `cad - cont` gives one row per interpretation.
-The primary key is `corpus, piece, timeline, level, nth_on_level, interpretation`. Level 1 is the bottom level.
-The rows are ordered by start time, and components with the same start time from the highest level down.
+The column `kind` is `hierarchy`, `marker` or `beat`.
+A hierarchy row holds one form label, so a label such as `cad - cont` gives one row per interpretation.
+The rows of a hierarchy timeline are ordered by start time, and components with the same start time from the highest level down.
+Level 1 is the bottom level.
+Marker and beat rows leave the hierarchy and label columns empty and fill `time`, `measure`, `beat` and `measure_index`.
+Marker labels are not validated.
+The column `alternative` of a marker row is 0 for `Cadences`, 1 for `Cadences (Alternative)` and 2 for `Cadences (Alternative2)`.
+`measure_index` counts the measures in playing order, so repeated measures get a new index.
+In a pickup measure, `beat` counts as in a full measure: a one-beat pickup in 3/4 is beat 3.
+The primary key is `corpus, piece, timeline, level, nth_on_level, interpretation, time`.
 `component_id` stays empty for now.
+
+Measure and beat numbers come from the layout of the beat timeline, because TiLiA exports before version 0.7.7 number the last beats of the final measure wrongly.
+For the same reason, `extract` recomputes `start_measure`, `start_beat`, `end_measure`, `end_beat` and `length_in_measures` of hierarchy components with the rules of TiLiA 0.7.7.
 The columns are described in [`src/musicalform/schemas/lcma_labels.schema.yaml`](src/musicalform/schemas/lcma_labels.schema.yaml).
 
 Errors files are written next to the descriptor and removed when a later run finds no errors of their kind:

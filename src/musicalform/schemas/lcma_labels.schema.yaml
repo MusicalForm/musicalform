@@ -1,10 +1,17 @@
 # Frictionless Table Schema for the form label table written by `musicalform extract`.
-# One row per interpretation: a hierarchy component whose label joins several form labels with "-" yields
-# one row for each of them, and its component columns are repeated on each row. A component whose label does
-# not parse yields a single row (interpretation 0) with the label columns after `label` left empty.
-# Row order: by piece and timeline, then by start time; components with the same start time from the
-# highest level down, so that a component precedes the components it contains; the rows of one component in the
-# order of `interpretation`.
+# The column `kind` distinguishes three kinds of rows.
+# Hierarchy rows: one row per interpretation. A hierarchy component whose label joins several form labels with
+# "-" yields one row for each of them, and its component columns are repeated on each row. A component whose
+# label does not parse yields a single row (interpretation 0) with the label columns after `label` left empty.
+# Marker rows: one row per marker of a marker timeline whose name starts with "Cadences". Beat rows: one row per
+# beat of the beat timeline. Marker and beat rows leave the hierarchy columns and the label columns after `label`
+# empty. Their labels are not parsed.
+# Row order: by piece, then by timeline in the order of the TiLiA export. The rows of a hierarchy timeline are
+# ordered by start time, components with the same start time from the highest level down, so that a component
+# precedes the components it contains, and the rows of one component in the order of `interpretation`. The rows
+# of a marker or beat timeline are ordered by time.
+# Hierarchy rows leave `time` empty, and marker and beat rows leave `level` and `nth_on_level` empty, so each row
+# is identified by the primary key.
 facet: lcma_labels
 primaryKey:
   - corpus
@@ -13,6 +20,7 @@ primaryKey:
   - level
   - nth_on_level
   - interpretation
+  - time
 fields:
   # --- identification: only a tuple of these values identifies a row uniquely --------------------
   - name: corpus
@@ -27,32 +35,45 @@ fields:
     description: "The file name (without file extensions) of the annotated piece."
     constraints:
       required: true
+  - name: kind
+    type: string
+    title: Row kind
+    description: "The kind of TiLiA timeline that the row comes from. `hierarchy` rows hold a form label of a hierarchy component. `marker` rows hold a marker of a timeline whose name starts with `Cadences`. `beat` rows hold a beat of the beat timeline."
+    constraints:
+      required: true
+      enum:
+        - hierarchy
+        - marker
+        - beat
   - name: timeline
     type: string
     title: Timeline
-    description: "The name of the timeline containing the label."
+    description: "The name of the timeline containing the component, marker or beat."
     constraints:
       required: true
   - name: level
     type: integer
     title: Hierarchy level
-    description: "The level of the hierarchy component within its timeline. Level 1 is the bottom level, which holds the smallest components. The highest number is the top level, the root of the hierarchy, whose component contains all others."
+    description: "The level of the hierarchy component within its timeline. Level 1 is the bottom level, which holds the smallest components. The highest number is the top level, the root of the hierarchy, whose component contains all others. It is empty for marker and beat rows."
     constraints:
-      required: true
       minimum: 1
   - name: nth_on_level
     type: integer
     title: Component number on its level
-    description: "The 0-based number of the component among all components of the same level in the same timeline, counted in order of start time. Together with `timeline` and `level`, it identifies a component within a piece. musicalform assigns this number because TiLiA's JSON exports contain no component identifiers. The number of a component changes when a component is added or removed before it on the same level."
+    description: "The 0-based number of the component among all components of the same level in the same timeline, counted in order of start time. Together with `timeline` and `level`, it identifies a component within a piece. musicalform assigns this number because TiLiA's JSON exports contain no component identifiers. The number of a component changes when a component is added or removed before it on the same level. It is empty for marker and beat rows."
     constraints:
-      required: true
       minimum: 0
   - name: interpretation
     type: integer
     title: Interpretation number
-    description: "The 0-based number of the form label within the component's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the component and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0."
+    description: "The 0-based number of the form label within the component's label. A label can join several form labels with `-`, as in `cad - cont`. Each of them is one interpretation of the component and has its own row: `cad` has 0 and `cont` has 1. A label that does not parse has a single row with 0. It is empty for marker and beat rows."
     constraints:
-      required: true
+      minimum: 0
+  - name: alternative
+    type: integer
+    title: Alternative number
+    description: "The number of the marker timeline among the alternative timelines with the same name: 0 for `Cadences`, 1 for `Cadences (Alternative)`, 2 for `Cadences (Alternative2)`. It is empty for hierarchy and beat rows."
+    constraints:
       minimum: 0
   - name: component_id
     type: string
@@ -82,36 +103,55 @@ fields:
   - name: start_measure
     type: integer
     title: Start measure
-    description: "The number of the measure that contains the time `start`. TiLiA takes it from the timeline's beat timeline. Repeated passages repeat their measure numbers."
+    description: "The number of the measure of the beat nearest to the time `start`. Repeated passages repeat their measure numbers. musicalform computes this column and the following four from the beat timeline with the rules of TiLiA 0.7.7, so that exports of earlier TiLiA versions get the same values. If the piece has no beat timeline, the four columns keep TiLiA's values."
   - name: start_beat
     type: integer
     title: Start beat
-    description: "The beat within `start_measure` at the time `start`, counted from 1."
+    description: "The beat of the beat nearest to the time `start`, counted from 1 at the first beat of the measure as in TiLiA. In an incomplete first measure, this number differs from the column `beat`."
   - name: end_measure
     type: integer
     title: End measure
-    description: "The number of the measure that contains the time `end`. A component that ends on a downbeat therefore has the following measure here. For a component that ends at a repeat sign, TiLiA gives the measure at which the repetition begins, which is wrong."
+    description: "The number of the measure in which the component ends, at the end of its last beat. A component that ends on a downbeat or at the end of a measure therefore has the following measure here. A component that ends at a repeat sign has the measure number that follows the last measure before the repeat sign."
   - name: end_beat
     type: integer
     title: End beat
-    description: "The beat within `end_measure` at the time `end`, counted from 1."
+    description: "The beat within `end_measure` at which the component ends, counted from 1 at the first beat of the measure."
   - name: length_in_measures
     type: string
     title: Length in measures and beats
-    description: "The length of the component as `[measures, beats]`, computed by TiLiA from the beat timeline. For example, `[3, 1]` means three measures and one beat. Components that end at a repeat sign have wrong values, which are negative for some of them and are then reported as schema errors."
+    description: "The length of the component as `[measures, beats]`, counted along the beat timeline in playing order with the rules of TiLiA 0.7.7. For example, `[3, 1]` means three measures and one beat. A repeated passage counts once for each time it is played."
     constraints:
       pattern: '^\[\d+, \d+\]$'
+  # --- markers and beats ----------------------------------------------------------------------
+  - name: time
+    type: number
+    title: Time (seconds)
+    description: "The time in the recording, in seconds, of the marker or beat. It is empty for hierarchy rows."
+  - name: measure
+    type: integer
+    title: Measure
+    description: "The number of the measure of the marker or beat. musicalform takes the numbers of a beat from the layout of the beat timeline (`beats_in_measure` and `measure_numbers`), because TiLiA exports before version 0.7.7 number the last beats of the final measure wrongly. A marker has the position of the beat at or before its time. A time less than a tenth of a beat before or after a beat counts as on that beat. It is empty for hierarchy rows."
+  - name: beat
+    type: number
+    title: Beat
+    description: "The beat of the marker or beat within `measure`, counted as in a full measure: in an incomplete first measure (a pickup), a one-beat pickup in 3/4 is beat 3. A full measure has the most common number of beats per measure. A marker between two beats has a fractional beat, for example 2.5 halfway between beats 2 and 3, rounded to 2 decimals. It is empty for hierarchy rows."
+    constraints:
+      minimum: 1
+  - name: measure_index
+    type: integer
+    title: Measure index
+    description: "The 1-based position of the measure of the marker or beat in playing order along the beat timeline. Repeated measures are counted again, so the index identifies a measure where measure numbers repeat. It is empty for hierarchy rows."
+    constraints:
+      minimum: 1
   - name: comments
     type: string
     title: Comments
-    description: "The comment that the annotator attached to the component in TiLiA."
+    description: "The comment that the annotator attached to the component or marker in TiLiA."
   # --- the label ------------------------------------------------------------------------------
   - name: label
     type: string
     title: Component label
-    description: "The component's label exactly as the annotator wrote it in TiLiA. It is repeated on each row of the component."
-    constraints:
-      required: true
+    description: "The component's or marker's label exactly as the annotator wrote it in TiLiA. It is repeated on each row of a hierarchy component. It is empty for beat rows."
   - name: name
     type: string
     title: Component name
