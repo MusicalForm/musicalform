@@ -41,11 +41,11 @@ def test_schema_fields_have_descriptions():
     assert all(field["description"].strip() for field in load_schema(FACET)["fields"])
 
 
-def test_schema_primary_key_is_the_level_address():
+def test_schema_primary_key_is_the_level_address_or_the_time():
     schema = load_schema(FACET)
-    assert schema["primaryKey"] == ["corpus", "piece", "timeline", "level", "nth_on_level", "interpretation"]
+    assert schema["primaryKey"] == ["corpus", "piece", "timeline", "level", "nth_on_level", "interpretation", "time"]
     required = {field["name"] for field in schema["fields"] if field.get("constraints", {}).get("required")}
-    assert set(schema["primaryKey"]) <= required
+    assert required == {"corpus", "piece", "kind", "timeline"}
 
 
 @pytest.mark.parametrize(

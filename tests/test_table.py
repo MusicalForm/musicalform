@@ -162,13 +162,14 @@ def test_two_timelines_number_components_separately(table):
     assert list(alternative.nth_on_level) == [0, 1]
 
 
-def test_tilia_values_copied_unchanged(table):
+def test_tilia_values_copied_unchanged_without_beat_timeline(table):
     df, _ = table
     (row,) = [r for r in rows_of(df) if r["label"] == "bi"]
     assert row["length_in_measures"] == "[1, 0]"
     assert (row["start_measure"], row["start_beat"], row["end_measure"], row["end_beat"]) == (1, 1, 2, 1)
     assert (row["pre_start"], row["post_end"], row["length"]) == (0.0, 2.0, 2.0)
-    assert "formal_type" not in df.columns and "kind" not in df.columns
+    assert "formal_type" not in df.columns
+    assert set(df.kind) == {"hierarchy"}  # the component's own kind "HIERARCHY" is not copied
 
 
 def test_row_count(table):
