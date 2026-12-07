@@ -103,6 +103,11 @@ class TestMaterialOperatorOrder:
             ("cad [A+°]", "cad [A+°]"),
             ("seq!!* > cad", "seq > cad [_!*,]"),
             ("seq^*", "seq [_^*]"),
+            ("bi? /", "bi? /"),
+            ("theme|pd?", "theme|pd?"),
+            ("ant? [A]", "ant? [A]"),
+            ("y: frag/cad?", "y: frag / cad?"),
+            ("cad? - cont", "cad?-cont"),
         ],
     )
     def test_label_rendering_is_canonical(self, label, expected):

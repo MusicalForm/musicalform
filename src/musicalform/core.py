@@ -422,6 +422,8 @@ class FormLabel(ReferencingLabel):
         label = self.function.to_label(abbreviate=abbreviate)
         if self.type is not None:
             label += f"|{self.type.to_label(abbreviate=abbreviate)}"
+        if self.certainty == CertaintyName.uncertain:
+            label += "?"
         if not omit_references and self.material is not None:
             label += f" [{self.material.to_label(abbreviate=abbreviate)}]"
         if self.crossing_rightward:

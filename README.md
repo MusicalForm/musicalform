@@ -20,7 +20,9 @@ pip install musicalform
 
 ## CLI
 
-The package ships a `validate` command that tests LCMA form-annotation labels against the current grammar:
+### `musicalform validate`
+
+The `validate` command tests LCMA form-annotation labels against the current grammar:
 
 ```bash
 # Validate a single expression
@@ -29,18 +31,70 @@ musicalform validate -e "bi"
 # Validate a text file
 musicalform validate -f my_label.txt
 
-# Validate all expressions in a CSV (column: 'expression')
+# Validate all expressions in a CSV (column: 'expression'); adds 'passing' and 'output' in place
 musicalform validate -c annotations.csv
 
-# Extract and validate from a JSON timeline file
-musicalform validate -j piece.json -o reports/
+# Also write a one-row report of -e or -f to a CSV file
+musicalform validate -e "bi" -o report.csv
 
-# Recursively process a directory of JSON files
-musicalform validate -d data/ -o all_results.csv
-
-# Verbose mode (show parse trees and skipped files)
+# Verbose mode (show parse trees)
 musicalform validate -e "bi" -v
 ```
+
+For each label that does not parse, `validate` writes the parser's history to an HTML file and names the file
+in the error message. The last rows of its table show where the parse fails. The
+[grammar README](grammar/README.md#labels-that-do-not-parse) describes where the files go.
+
+`musicalform extract` reads and validates the labels of TiLiA exports, which `validate -j/-d` did up to version 0.4.
+
+### `musicalform extract`
+
+The `extract` command reads TiLiA JSON exports and validates every form label of their hierarchy timelines.
+It writes a table with one row per form label, described by a [Frictionless](https://frictionlessdata.io/) resource descriptor.
+It needs optional dependencies: `pip install "musicalform[datapackage]"`.
+
+```bash
+musicalform extract -j piece.json                      # piece.lcma_labels.tsv next to piece.json
+musicalform extract -d data/ -o reports/               # one table per export in reports/
+musicalform extract -d data/ -o all.tsv                # one table for all exports
+musicalform extract -d data/ -z annotation_pilot.zip   # add that table to an ms3 datapackage
+musicalform extract -d data/ -z annotation_pilot.zip -o .csv   # the same, as a CSV member
+musicalform extract -d data/ -o all.tsv --corpus my_corpus -v
+```
+
+| Option | Table | Descriptor |
+|---|---|---|
+| none | `<stem>.lcma_labels.tsv` next to each JSON file | `<stem>.lcma_labels.resource.json` next to each JSON file |
+| `-o .csv` | `<stem>.lcma_labels.csv` next to each JSON file | `<stem>.lcma_labels.resource.json` next to each JSON file |
+| `-o DIR` | `DIR/<stem>.lcma_labels.tsv` | `DIR/<stem>.lcma_labels.resource.json` |
+| `-o DIR/.csv` | `DIR/<stem>.lcma_labels.csv` | `DIR/<stem>.lcma_labels.resource.json` |
+| `-o PATH.tsv`, `-o PATH.csv` | `PATH.tsv` or `PATH.csv`, one table for all exports | `PATH.resource.json` |
+| `-z ZIP` | member `<package name>.lcma_labels.tsv` appended to ZIP | resource appended to `<ZIP stem>.datapackage.json` |
+| `-z ZIP -o .csv` | member `<package name>.lcma_labels.csv` appended to ZIP | resource appended to `<ZIP stem>.datapackage.json` |
+| `-z ZIP`, ZIP missing | new ZIP with the member | new `<ZIP stem>.datapackage.json` |
+| `-z ZIP`, member (`.tsv` or `.csv`) or resource exists | nothing, exit status 2 | unchanged |
+
+With `-z`, `-o` takes only the bare suffix `.tsv` or `.csv`. `-o ./.csv` writes the tables to the current directory.
+
+The table has one row per form label, so a label such as `cad - cont` gives one row per interpretation.
+The primary key is `corpus, piece, timeline, level, nth_on_level, interpretation`. Level 1 is the bottom level.
+The rows are ordered by start time, and components with the same start time from the highest level down.
+`component_id` stays empty for now.
+The columns are described in [`src/musicalform/schemas/lcma_labels.schema.yaml`](src/musicalform/schemas/lcma_labels.schema.yaml).
+
+Errors files are written next to the descriptor and removed when a later run finds no errors of their kind:
+
+- Schema errors, `<descriptor stem>.errors` (for example `all.resource.errors`): frictionless validation of the table or package, in ms3's format.
+- Label errors, `<stem>.lcma_labels.errors` (with `-z`: `<package name>.lcma_labels.errors`): the labels that do not parse, with the parser message.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | All files written, and both validations passed. |
+| 1 | All files written, and at least one errors file was written. |
+| 2 | Usage error, unusable input or failed precondition. Nothing was written. |
+| 3 | With `-z`: the member was appended to the ZIP, but the package descriptor could not be written. |
+
+`piece` is the stem of the JSON file. `corpus` is the value of `--corpus`, or else the package name with `-z`, or else the name of the `-d` directory or of the folder that contains the `-j` file.
 
 ---
 
